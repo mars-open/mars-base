@@ -52,6 +52,8 @@ Azimuth (direction) is an attribute of a Positionpoint, but not included in the 
 - Identifying a PP without azimuth keeps all data for a given location together, even if the track direction changes
 - In case of a track direction change, the direction on the PP mapping is set to null. This allows to identify these cases, create a metric for them and potentially correct the direction manually if needed.
 
+Definition: 0 is north, unit is Rad, e.g. range is \[-Pi,+Pi\].
+
 ## Token identifier
 
 A token is an identifier for Positionpoints, that is easier to read than a 64-bit integer number.

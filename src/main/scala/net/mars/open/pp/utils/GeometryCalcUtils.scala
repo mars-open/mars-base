@@ -59,10 +59,14 @@ object GeometryCalcUtils {
   }
 
   /**
-   * Azimut between two points as angle with range [-Pi,+Pi]
+   * Azimut between two points as angle with range [-Pi,+Pi].
+   * 0 is North.
    */
   def calcAzimuth(c1: Coordinate, c2: Coordinate): Double = {
-    Angle.angle(c1, c2)
+    val dx = c2.x - c1.x
+    val dy = c2.y - c1.y
+    Math.atan2(dx, dy) // atan2 returns angle in range [-Pi,+Pi] with 0=North
+    //Angle.angle(c1, c2)
   }
 
   /**
