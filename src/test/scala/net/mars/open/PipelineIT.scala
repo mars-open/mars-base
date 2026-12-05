@@ -31,7 +31,7 @@ class PipelineIT extends SmartDataLakeLogger with AnyFlatSpecLike with Matchers 
   private val workingDir = System.getProperty("user.dir")
 
   "dry-run" should "validate pipeline" in {
-    val feedSel = "ch"
+    val feedSel = "tlm3d-ext,tlm3d,pp,ch"
     val envConfig = sys.env.getOrElse("ENV_CONFIG", "ci.conf")
     logger.info(s"START dry-run: feedSel = $feedSel , envConfig = $envConfig")
     val config = SmartDataLakeBuilderConfig(feedSel,

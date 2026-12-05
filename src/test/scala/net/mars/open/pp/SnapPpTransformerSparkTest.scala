@@ -18,6 +18,7 @@
  */
 package net.mars.open.pp
 
+import org.locationtech.jts.algorithm.Angle
 import org.apache.spark.sql.types.StructType
 import org.apache.spark.sql.{DataFrame, Dataset, SparkSession}
 import org.scalatest.BeforeAndAfterAll
@@ -45,12 +46,12 @@ class SnapPpTransformerSparkTest extends AnyFunSuite with BeforeAndAfterAll {
   private val srcCrs = "EPSG:2056"
   private val (x0, y0) = (2600000.0, 1200000.0) // Bern
 
-  /** Create Positionpoint candidates every 0.25m along a straight line in LV95. */
+  /** Create Positionpoint candidates every 0.25m along a straight line in LV95. `angle` is math convention (0=east, ccw), azimuth is 0=north, cw. */
   private def straightEdge(uuidEdge: String, x: Double, y: Double, angle: Double, nbOfPoints: Int, prio: Short, idxOffset: Int = 0): Seq[PpWithMapping] =
     (0 until nbOfPoints).map { i =>
       val pos = (i + idxOffset) * 0.25
       PpWithMapping(x + pos * Math.cos(angle), y + pos * Math.sin(angle), Some(550f), None, 3, position = pos, uuid_edge = uuidEdge, prio = prio,
-        azimuth = angle.toFloat, edge_idx = i + idxOffset)
+        azimuth = Angle.normalize(Math.PI / 2 - angle).toFloat, edge_idx = i + idxOffset)
     }
 
   // main track 40m east, turnout diverging ~6deg (1:9) over 30m

@@ -172,7 +172,7 @@ class SnapPpTransformer extends CustomDfsTransformer {
    * The position is not negative, as an existing Positionpoint before the start of the edge is mapped to the start.
    */
   def getPositionOnEdge(candidate: PpWithMapping, existing: Pp): Double = {
-    val offset = (existing.x - candidate.x) * Math.cos(candidate.azimuth) + (existing.y - candidate.y) * Math.sin(candidate.azimuth)
+    val offset = (existing.x - candidate.x) * Math.sin(candidate.azimuth) + (existing.y - candidate.y) * Math.cos(candidate.azimuth) // azimuth 0=north
     Math.max(0d, candidate.position + offset)
   }
 
@@ -293,7 +293,7 @@ class SnapPpTransformer extends CustomDfsTransformer {
             } else ppsInRange.head
             // calculate mapping direction
             val azimuthDiff = Angle.diff(ppMapping.azimuth, pp.azimuth)
-            val direction = if (azimuthDiff < 45) Some(1.toShort) else if (azimuthDiff > 180 - 45) Some(-1.toShort) else Option.empty[Short]
+            val direction = if (azimuthDiff < Math.PI / 4) Some(1.toShort) else if (azimuthDiff > Math.PI * 3 / 4) Some(-1.toShort) else Option.empty[Short] // Angle.diff is in radians
             // the position of the existing pp on the edge differs from the candidate position by the offset along the edge
             val position = if (ppsInRange.isEmpty) ppMapping.position else getPositionOnEdge(ppMapping, pp)
             PpWithMappingAndSnap(Some(ppMapping), pp, direction, is_new_pp = ppsInRange.isEmpty, position)

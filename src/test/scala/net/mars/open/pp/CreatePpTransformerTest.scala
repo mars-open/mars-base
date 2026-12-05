@@ -55,14 +55,14 @@ class CreatePpTransformerTest extends AnyFunSuite {
   test("EdgePoints for line1 are created in fixed interval of 0.25 distance. Split left-over space of 0.3m at the each end.") {
     val result = CreatePpTransformer.createPointsAtFixedInterval(0.25, 25, "EPSG:2056")("line", line1)
     val expected = Seq(
-      EdgePoint(point (0, 0.15, 100d, 0.15), 1, None, Some(0.0f), 1.5707964f,true, 1),
-      EdgePoint(point (0, 0.4, 100d, 0.4), 3, None, Some(0.0f), 1.5707964f,true, 2),
-      EdgePoint(point (0, 0.65, 100d, 0.65), 3, None, Some(0.0f), 1.5707964f,true, 3),
-      EdgePoint(point (0, 0.9, 100d, 0.9), 3, None, Some(0.0f), 1.5707964f,true, 4),
-      EdgePoint(point (0, 1.15, 100d, 1.15), 2, None, Some(0.0f), 1.5707964f,true, 5),
-      EdgePoint(point (0, 1.4, 100d, 1.4), 3, None, Some(0.0f), 1.5707964f,true, 6),
-      EdgePoint(point (0, 1.65, 100d, 1.65), 3, None, Some(0.0f), 1.5707964f,true, 7),
-      EdgePoint(point (0, 1.9, 100d, 1.9), 0, None, Some(0.0f), 1.5707964f,true, 8),
+      EdgePoint(point (0, 0.15, 100d, 0.15), 1, None, Some(0.0f), 0.0f,true, 1),
+      EdgePoint(point (0, 0.4, 100d, 0.4), 3, None, Some(0.0f), 0.0f,true, 2),
+      EdgePoint(point (0, 0.65, 100d, 0.65), 3, None, Some(0.0f), 0.0f,true, 3),
+      EdgePoint(point (0, 0.9, 100d, 0.9), 3, None, Some(0.0f), 0.0f,true, 4),
+      EdgePoint(point (0, 1.15, 100d, 1.15), 2, None, Some(0.0f), 0.0f,true, 5),
+      EdgePoint(point (0, 1.4, 100d, 1.4), 3, None, Some(0.0f), 0.0f,true, 6),
+      EdgePoint(point (0, 1.65, 100d, 1.65), 3, None, Some(0.0f), 0.0f,true, 7),
+      EdgePoint(point (0, 1.9, 100d, 1.9), 0, None, Some(0.0f), 0.0f,true, 8),
     )
     assert(result == expected)
     result.map(_.geometry).zip(expected.map(_.geometry)).foreach {
@@ -83,22 +83,22 @@ class CreatePpTransformerTest extends AnyFunSuite {
   test("EdgePoints for square1 are created in fixed interval, including height/radius/grade/azimuth interpolation and position") {1
     val result = CreatePpTransformer.createPointsAtFixedInterval(0.25, 25, "EPSG:2056")("square", square1)
     val expected = Seq(
-      EdgePoint(point (-0.375, -0.5, 100d, 0.125),   1, Some(1), Some(0.0f),           0.0f,        true, 1),
-      EdgePoint(point (-0.125, -0.5, 100d, 0.375),   3, Some(1), Some(0.0f),           0.0f,        true, 2),
-      EdgePoint(point (0.125, -0.5, 100d, 0.625),    3, Some(1), Some(0.0f),           0.0f,        true, 3),
-      EdgePoint(point (0.375, -0.5, 100d, 0.875),    3, Some(1), Some(0.0031622776f),  0.32175055f,  true, 4),
-      EdgePoint(point (0.5, -0.375, 101.25d, 1.125), 2, Some(1), Some(0.009486833f),   1.2490457f,   true, 5),
-      EdgePoint(point (0.5, -0.125, 103.75d, 1.375), 3, Some(1), Some(0.01f),          1.5707964f,   true, 6),
-      EdgePoint(point (0.5, 0.125, 106.25d, 1.625),  3, Some(1), Some(0.01f),          1.5707964f,   true, 7),
-      EdgePoint(point (0.5, 0.375, 108.75d, 1.875),  3, Some(1), Some(0.0063245553f),  1.8925469f,   true, 8),
-      EdgePoint(point (0.375, 0.5, 108.75d, 2.125),  2, Some(1), Some(-0.0063245553f), 2.819842f,    true, 9),
-      EdgePoint(point (0.125, 0.5, 106.25d, 2.375),  3, Some(1), Some(-0.01f),         3.1415927f,   true, 10),
-      EdgePoint(point (-0.125, 0.5, 103.75d, 2.625), 3, Some(1), Some(-0.01f),         3.1415927f,   true, 11),
-      EdgePoint(point (-0.375, 0.5, 101.25d, 2.875), 3, Some(1), Some(-0.009486833f),  -2.819842f,   true, 12),
-      EdgePoint(point (-0.5, 0.375, 100d, 3.125),    2, Some(1), Some(-0.0031622776f), -1.8925469f,  true, 13),
-      EdgePoint(point (-0.5, 0.125, 100d, 3.375),    3, Some(1), Some(0.0f),           -1.5707964f,  true, 14),
-      EdgePoint(point (-0.5, -0.125, 100d, 3.625),   3, Some(1), Some(0.0f),           -1.5707964f,  true, 15),
-      EdgePoint(point (-0.5, -0.375, 100d, 3.875),   0, Some(1), Some(0.0f),           -1.5707964f,  true, 16),
+      EdgePoint(point (-0.375, -0.5, 100d, 0.125),   1, Some(1), Some(0.0f),           1.5707964f,  true, 1),
+      EdgePoint(point (-0.125, -0.5, 100d, 0.375),   3, Some(1), Some(0.0f),           1.5707964f,  true, 2),
+      EdgePoint(point (0.125, -0.5, 100d, 0.625),    3, Some(1), Some(0.0f),           1.5707964f,  true, 3),
+      EdgePoint(point (0.375, -0.5, 100d, 0.875),    3, Some(1), Some(0.0031622776f),  1.2490457f,   true, 4),
+      EdgePoint(point (0.5, -0.375, 101.25d, 1.125), 2, Some(1), Some(0.009486833f),   0.32175055f,  true, 5),
+      EdgePoint(point (0.5, -0.125, 103.75d, 1.375), 3, Some(1), Some(0.01f),          0.0f,         true, 6),
+      EdgePoint(point (0.5, 0.125, 106.25d, 1.625),  3, Some(1), Some(0.01f),          0.0f,         true, 7),
+      EdgePoint(point (0.5, 0.375, 108.75d, 1.875),  3, Some(1), Some(0.0063245553f),  -0.32175055f, true, 8),
+      EdgePoint(point (0.375, 0.5, 108.75d, 2.125),  2, Some(1), Some(-0.0063245553f), -1.2490457f,  true, 9),
+      EdgePoint(point (0.125, 0.5, 106.25d, 2.375),  3, Some(1), Some(-0.01f),         -1.5707964f,  true, 10),
+      EdgePoint(point (-0.125, 0.5, 103.75d, 2.625), 3, Some(1), Some(-0.01f),         -1.5707964f,  true, 11),
+      EdgePoint(point (-0.375, 0.5, 101.25d, 2.875), 3, Some(1), Some(-0.009486833f),  -1.8925469f,  true, 12),
+      EdgePoint(point (-0.5, 0.375, 100d, 3.125),    2, Some(1), Some(-0.0031622776f), -2.819842f,   true, 13),
+      EdgePoint(point (-0.5, 0.125, 100d, 3.375),    3, Some(1), Some(0.0f),           3.1415927f,   true, 14),
+      EdgePoint(point (-0.5, -0.125, 100d, 3.625),   3, Some(1), Some(0.0f),           3.1415927f,   true, 15),
+      EdgePoint(point (-0.5, -0.375, 100d, 3.875),   0, Some(1), Some(0.0f),           3.1415927f,   true, 16),
     )
     assert(result == expected)
     result.map(_.geometry).zip(expected.map(_.geometry)).foreach {

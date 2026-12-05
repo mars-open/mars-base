@@ -53,7 +53,7 @@ class SnapPpTransformerTest extends AnyFunSuite {
       .partition(_.is_new_pp)
     assert(newPps1.isEmpty)
     assert(snappedPps1.size == 1)
-    assert(newPps1.forall(_.direction.contains(1)))
+    assert(snappedPps1.forall(_.direction.contains(1)))
 
   }
 
@@ -72,7 +72,7 @@ class SnapPpTransformerTest extends AnyFunSuite {
       .partition(_.is_new_pp)
     assert(newPps1.isEmpty)
     assert(snappedPps1.size == 1)
-    assert(newPps1.forall(_.direction.contains(-1)))
+    assert(snappedPps1.forall(_.direction.contains(-1)))
 
   }
 
@@ -91,7 +91,7 @@ class SnapPpTransformerTest extends AnyFunSuite {
       .partition(_.is_new_pp)
     assert(newPps1.isEmpty)
     assert(snappedPps1.size == 1)
-    assert(newPps1.forall(_.direction.isEmpty))
+    assert(snappedPps1.forall(_.direction.isEmpty))
 
   }
 
@@ -138,26 +138,26 @@ class SnapPpTransformerTest extends AnyFunSuite {
     // A square, each side one edge, with ascending priority.
     // Corner points are present in two edges and must be consolidated to one Pp by the snap algorithm.
     val squarePps = Seq(
-      PpWithMapping(-0.5, -0.5, Some(100), None, 0, position = 0.0, uuid_edge = "1", prio = 1, azimuth = 0.0f),
-      PpWithMapping(-0.25, -0.5, Some(100), None, 3, position = 0.25, uuid_edge = "1", prio = 1, azimuth = 0.0f),
-      PpWithMapping(0, -0.5, Some(100), None, 3, position = 0.5, uuid_edge = "1", prio = 1, azimuth = 0.0f),
-      PpWithMapping(0.25, -0.5, Some(100), None, 3, position = 0.75, uuid_edge = "1", prio = 1, azimuth = 0.0f),
+      PpWithMapping(-0.5, -0.5, Some(100), None, 0, position = 0.0, uuid_edge = "1", prio = 1, azimuth = 1.5707964f),
+      PpWithMapping(-0.25, -0.5, Some(100), None, 3, position = 0.25, uuid_edge = "1", prio = 1, azimuth = 1.5707964f),
+      PpWithMapping(0, -0.5, Some(100), None, 3, position = 0.5, uuid_edge = "1", prio = 1, azimuth = 1.5707964f),
+      PpWithMapping(0.25, -0.5, Some(100), None, 3, position = 0.75, uuid_edge = "1", prio = 1, azimuth = 1.5707964f),
       PpWithMapping(0.5, -0.5, Some(100), None, 2, position = 1.0, uuid_edge = "1", prio = 1, azimuth = 0.7853982f),
       PpWithMapping(0.5, -0.5, Some(100), None, 2, position = 1.0, uuid_edge = "2", prio = 2, azimuth = 0.7853982f),
-      PpWithMapping(0.5, -0.25, Some(102.5f), None, 3, position = 1.25, uuid_edge = "2", prio = 2, azimuth = 1.5707964f),
-      PpWithMapping(0.5, 0, Some(105), None, 3, position = 1.5, uuid_edge = "2", prio = 2, azimuth = 1.5707964f),
-      PpWithMapping(0.5, 0.25, Some(107.5f), None, 3, position = 1.75, uuid_edge = "2", prio = 2, azimuth = 1.5707964f),
-      PpWithMapping(0.5, 0.5, Some(110), None, 2, position = 2.0, uuid_edge = "2", prio = 2, azimuth = 2.3561945f),
-      PpWithMapping(0.5, 0.5, Some(110), None, 2, position = 2.0, uuid_edge = "3", prio = 3, azimuth = 2.3561945f),
-      PpWithMapping(0.25, 0.5, Some(107.5f), None, 3, position = 2.25, uuid_edge = "3", prio = 3, azimuth = 3.1415927f),
-      PpWithMapping(0, 0.5, Some(105), None, 3, position = 2.5, uuid_edge = "3", prio = 3, azimuth = 3.1415927f),
-      PpWithMapping(-0.25, 0.5, Some(102.5f), None, 3, position = 2.75, uuid_edge = "3", prio = 3, azimuth = 3.1415927f),
+      PpWithMapping(0.5, -0.25, Some(102.5f), None, 3, position = 1.25, uuid_edge = "2", prio = 2, azimuth = 0.0f),
+      PpWithMapping(0.5, 0, Some(105), None, 3, position = 1.5, uuid_edge = "2", prio = 2, azimuth = 0.0f),
+      PpWithMapping(0.5, 0.25, Some(107.5f), None, 3, position = 1.75, uuid_edge = "2", prio = 2, azimuth = 0.0f),
+      PpWithMapping(0.5, 0.5, Some(110), None, 2, position = 2.0, uuid_edge = "2", prio = 2, azimuth = -0.7853982f),
+      PpWithMapping(0.5, 0.5, Some(110), None, 2, position = 2.0, uuid_edge = "3", prio = 3, azimuth = -0.7853982f),
+      PpWithMapping(0.25, 0.5, Some(107.5f), None, 3, position = 2.25, uuid_edge = "3", prio = 3, azimuth = -1.5707964f),
+      PpWithMapping(0, 0.5, Some(105), None, 3, position = 2.5, uuid_edge = "3", prio = 3, azimuth = -1.5707964f),
+      PpWithMapping(-0.25, 0.5, Some(102.5f), None, 3, position = 2.75, uuid_edge = "3", prio = 3, azimuth = -1.5707964f),
       PpWithMapping(-0.5, 0.5, Some(100), None, 2, position = 3, uuid_edge = "3", prio = 3, azimuth = -2.3561945f),
       PpWithMapping(-0.5, 0.5, Some(100), None, 2, position = 3, uuid_edge = "4", prio = 4, azimuth = -2.3561945f),
-      PpWithMapping(-0.5, 0.25, Some(100), None, 3, position = 3.25, uuid_edge = "4", prio = 4, azimuth = -1.5707964f),
-      PpWithMapping(-0.5, 0, Some(100), None, 3, position = 3.5, uuid_edge = "4", prio = 4, azimuth = -1.5707964f),
-      PpWithMapping(-0.5, -0.25, Some(100), None, 3, position = 3.75, uuid_edge = "4", prio = 4, azimuth = -1.5707964f),
-      PpWithMapping(-0.5, -0.5, Some(100), None, 0, position = 4.0, uuid_edge = "4", prio = 4, azimuth = -1.5707964f),
+      PpWithMapping(-0.5, 0.25, Some(100), None, 3, position = 3.25, uuid_edge = "4", prio = 4, azimuth = 3.1415927f),
+      PpWithMapping(-0.5, 0, Some(100), None, 3, position = 3.5, uuid_edge = "4", prio = 4, azimuth = 3.1415927f),
+      PpWithMapping(-0.5, -0.25, Some(100), None, 3, position = 3.75, uuid_edge = "4", prio = 4, azimuth = 3.1415927f),
+      PpWithMapping(-0.5, -0.5, Some(100), None, 0, position = 4.0, uuid_edge = "4", prio = 4, azimuth = 3.1415927f),
     )
 
     // first snap -> create new pps
@@ -356,26 +356,26 @@ class SnapPpTransformerTest extends AnyFunSuite {
   }
 
   test("position is adapted by the offset along the edge when snapped to an existing pp") {
-    // edge in x direction: offset along the edge is dx, the lateral offset dy is ignored
-    val candidateX = PpWithMapping(0, 0, Some(0), None, 3, position = 10.0, uuid_edge = "1", prio = 1, azimuth = 0.0f)
+    // edge in x direction (east, azimuth Pi/2): offset along the edge is dx, the lateral offset dy is ignored
+    val candidateX = PpWithMapping(0, 0, Some(0), None, 3, position = 10.0, uuid_edge = "1", prio = 1, azimuth = (Math.PI / 2).toFloat)
     val resultX = snapSingle(candidateX, 0.1, 0.05)
     assert(!resultX.is_new_pp)
     assert(math.abs(resultX.position - 10.1) < 1e-6)
     assert(resultX.pp.get.position == 10.0) // the candidate itself is not changed
 
-    // edge in y direction: offset along the edge is dy
-    val candidateY = candidateX.copy(azimuth = (Math.PI / 2).toFloat)
+    // edge in y direction (north, azimuth 0): offset along the edge is dy
+    val candidateY = candidateX.copy(azimuth = 0.0f)
     val resultY = snapSingle(candidateY, 0.05, -0.2)
     assert(!resultY.is_new_pp)
     assert(math.abs(resultY.position - 9.8) < 1e-6)
 
-    // edge in reverse x direction: offset along the edge is -dx
-    val candidateRev = candidateX.copy(azimuth = Math.PI.toFloat)
+    // edge in reverse x direction (west, azimuth -Pi/2): offset along the edge is -dx
+    val candidateRev = candidateX.copy(azimuth = (-Math.PI / 2).toFloat)
     val resultRev = snapSingle(candidateRev, 0.1, 0.0)
     assert(!resultRev.is_new_pp)
     assert(math.abs(resultRev.position - 9.9) < 1e-6)
 
-    // diagonal edge (45°): existing pp 0.1m along the edge
+    // diagonal edge (north-east, azimuth Pi/4): existing pp 0.1m along the edge
     val candidateDiag = candidateX.copy(azimuth = (Math.PI / 4).toFloat)
     val d = 0.1 / math.sqrt(2)
     val resultDiag = snapSingle(candidateDiag, d, d)
@@ -383,7 +383,7 @@ class SnapPpTransformerTest extends AnyFunSuite {
   }
 
   test("position is not negative when snapped to an existing pp before the start of the edge") {
-    val candidate = PpWithMapping(0, 0, Some(0), None, 3, position = 0.125, uuid_edge = "1", prio = 1, azimuth = 0.0f)
+    val candidate = PpWithMapping(0, 0, Some(0), None, 3, position = 0.125, uuid_edge = "1", prio = 1, azimuth = (Math.PI / 2).toFloat) // east
     val result = snapSingle(candidate, -0.2, 0)
     assert(!result.is_new_pp)
     assert(result.position == 0.0)

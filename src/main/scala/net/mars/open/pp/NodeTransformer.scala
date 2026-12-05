@@ -87,7 +87,7 @@ class NodeTransformer extends CustomDfsTransformer {
     (c1.size, c2.size) match {
       case (1, 2) =>
         val edge1 = c1.head
-        val switchAzimuth = edge1.endpoint.azimuth - Math.PI
+        val switchAzimuth = Angle.normalize(edge1.endpoint.azimuth - Math.PI)
         // main edge of the switch is the one that is more aligned with c1 edge
         val mainEdge = c2.minBy(e => Angle.diff(switchAzimuth, e.endpoint.azimuth))
         val turnoutEdge = c2.diff(Seq(mainEdge)).head
@@ -123,7 +123,7 @@ class NodeTransformer extends CustomDfsTransformer {
         // main edge of cluster 1 is the longest.
         val mainEdge1 = c1.maxBy(e => e.edge_length)
         val turnoutEdge1 = c1.diff(Seq(mainEdge1)).head
-        val switchAzimuth = mainEdge1.endpoint.azimuth - Math.PI
+        val switchAzimuth = Angle.normalize(mainEdge1.endpoint.azimuth - Math.PI)
         val mainEdge2 = c2.minBy(e => Angle.diff(switchAzimuth, e.endpoint.azimuth))
         val turnoutEdge2 = c2.diff(Seq(mainEdge2)).head
         val radius = GeometryCalcUtils.calcCircumRadius(mainEdge1.endpoint.geometry1.getCoordinate, mainEdge1.endpoint.geometry.getCoordinate, turnoutEdge2.endpoint.geometry1.getCoordinate).map(_.toInt)
@@ -143,7 +143,7 @@ class NodeTransformer extends CustomDfsTransformer {
       // double switch
       case (1,3) =>
         val edge1 = c1.head
-        val switchAzimuth = edge1.endpoint.azimuth - Math.PI
+        val switchAzimuth = Angle.normalize(edge1.endpoint.azimuth - Math.PI)
         // main edge of the switch is the one that is more aligned with c1 edge
         val mainEdge = c2.minBy(e => Angle.diff(switchAzimuth, e.endpoint.azimuth))
         val turnoutEdge = c2.diff(Seq(mainEdge)).head
@@ -175,10 +175,10 @@ class NodeTransformer extends CustomDfsTransformer {
    */
   def getSubTypeFromTracks(azimuth: Double, tracks: Seq[EdgeRef]): Option[String] = {
     val subType = tracks
-      .map(t => Angle.normalize(t.endpoint.azimuth - azimuth))
+      .map(t => Angle.normalize(t.endpoint.azimuth - azimuth)) // azimuth is clockwise (0=north): positive diff is a right turn
       .filter(t => Math.abs(t) >= Math.PI/180) // bigger than 1grad
-      .sorted
-      .map(diff => if (diff < 0) 'R' else 'L')
+      .sorted(Ordering[Double].reverse)
+      .map(diff => if (diff > 0) 'R' else 'L')
       .mkString
     if (subType.isEmpty) None else Some(subType)
   }
