@@ -62,7 +62,7 @@ class OsmTrackTransformer extends CustomDfsTransformer {
         $"track_split.nodeTo".cast("string").as("src_id_node_to"),
         $"track_split.geometry".as("geometry"),
         lit(false).as("reversed"),
-        $"level".cast("short").as("level"),
+        $"level".try_cast("short").as("level"),
         array_compact(array(
           $"type",
           createTagFromBool("main"),
