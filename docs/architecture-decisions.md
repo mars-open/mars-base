@@ -77,6 +77,14 @@ Following the idea that a Positionpoint represents a small section of the track 
 Normally there is some left-over space, as the edge length is not an exact multiple of the PP distance.
 To keep the raster of the PPs consistent, the left-over space is distributed equally at the beginning and end of the edge, so that the first PP is placed at 12.5cm at the earliest, but before 25cm at the latest.
 
+## Node sides of edges
+
+At a node, every connected edge is assigned to one of two sides (0 or 1). The gold edge outputs contain them as `node_side_from` and `node_side_to`, for the nodes `uuid_node_from` and `uuid_node_to`.
+They are used to find navigable routes: two edges connected at a node are navigable if their sides at this node are different.
+- Sides are labels per node. They can only be compared at the same node, and don't correspond to the edge direction.
+- Dead ends have side 0.
+- The side is null if it is unknown, e.g. for nodes with more than 4 edges, switches that can't be classified, or two edges leaving a node in the same direction.
+
 ## PMTiles file format
 
 The PMTiles format is used for efficient web visualization of large vector datasets, e.g. Positionpoints.

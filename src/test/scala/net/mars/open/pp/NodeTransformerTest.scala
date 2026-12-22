@@ -30,6 +30,29 @@ class NodeTransformerTest extends AnyFunSuite {
 
   val nodeTransformer = new NodeTransformer()
 
+  /** Create an edge starting at the origin in direction of the given point. */
+  private def edgeTowards(uuidEdge: String, x: Double, y: Double): EdgeRef = {
+    val pCenter = point(0, 0, 0, 0)
+    val p1 = point(x, y, 0, 0)
+    val azimuth = calcAzimuth(pCenter.getCoordinate, p1.getCoordinate).toFloat
+    EdgeRef(NodePoint("p", pCenter, p1, azimuth, radius = None, chord_length = None, end = false, src_id = None), uuidEdge, edge_length = 25)
+  }
+
+  test("Assign side 0 to dead end") {
+    assert(nodeTransformer.assignNodeSides(Seq(edgeTowards("e1", 1, 0))).contains(Seq(EdgeMapping("e1", 0, None, None, None))))
+  }
+
+  test("Assign different sides to two connected edges, independent of input order") {
+    val edges = Seq(edgeTowards("e1", -1, 0), edgeTowards("e2", 1, 0.2))
+    val expected = Seq(EdgeMapping("e1", 0, None, None, None), EdgeMapping("e2", 1, None, None, None))
+    assert(nodeTransformer.assignNodeSides(edges).contains(expected))
+    assert(nodeTransformer.assignNodeSides(edges.reverse).contains(expected))
+  }
+
+  test("Assign no sides to two edges leaving in the same direction") {
+    assert(nodeTransformer.assignNodeSides(Seq(edgeTowards("e1", 1, 0), edgeTowards("e2", 1, 0.5))).isEmpty)
+  }
+
   test("Classify simply right switch") {
     // in LV95 coordinates, where x is east-west and y is south-north (e.g. y is increasing in north direction)
 
