@@ -53,6 +53,7 @@ class NodeTransformer extends CustomDfsTransformer {
 
     val udfClassifySimpleSwitch = udf(classifySimpleSwitch _)
     val udfClassifyDoubleCrossingSwitch = udf(classifyDoubleSwitch _)
+    val udfAssignNodeSides = udf(assignNodeSides _)
     val dfNodePrep = dfNodePoints
       // group nodes
       .groupBy($"endpoint.uuid_node", $"endpoint.geometry", $"endpoint.src_id")
@@ -65,12 +66,14 @@ class NodeTransformer extends CustomDfsTransformer {
         when($"arity" === 3, udfClassifySimpleSwitch($"edges", coalesce($"src_id", $"uuid_node")))
           .when($"arity" === 4, udfClassifyDoubleCrossingSwitch($"edges", coalesce($"src_id", $"uuid_node")))
       )
+      // dead ends and simple connections are no switches, but their edges still need a node side for routing
+      .withColumn("edge_sides", when($"arity" <= 2, udfAssignNodeSides($"edges")))
 
     val dsSwitchResolved = dsSwitch.getOrElse(session.emptyDataset[Switch])
     val dfNode = dfNodePrep.as("n")
       .join(dsSwitchResolved.as("s"), Seq("src_id"), "left")
       .select(
-        $"n.uuid_node", $"n.geometry", $"arity", $"class._1".as("switch_type"), $"class._2".as("edges"),
+        $"n.uuid_node", $"n.geometry", $"arity", $"class._1".as("switch_type"), coalesce($"class._2", $"edge_sides").as("edges"),
         array_union($"s.tags", $"n.tags").as("tags"),
         $"s.properties",
         $"src_id"
@@ -78,6 +81,23 @@ class NodeTransformer extends CustomDfsTransformer {
       .as[Node]
 
     dfNode
+  }
+
+  /**
+   * Assign node sides for nodes that are not a switch, e.g. dead ends (one edge) and simple connections (two edges).
+   *
+   * @param edges
+   *   the one or two edges connected to the node
+   * @return
+   *   the edge mappings, or None if two edges leave the node in the same direction (less than 90 degrees apart)
+   */
+  def assignNodeSides(edges: Seq[EdgeRef]): Option[Seq[EdgeMapping]] = {
+    // sort to get the same sides independent of input order
+    clusterEdgesK2(edges.sortBy(_.uuid_edge)) match {
+      case Seq(c1, c2) if edges.size == 1 || c2.nonEmpty =>
+        Some(c1.map(_.createMapping(side = 0)) ++ c2.map(_.createMapping(side = 1)))
+      case _ => None
+    }
   }
 
   def classifySimpleSwitch(edges: Seq[EdgeRef], id: String): Option[(SwitchType, Seq[EdgeMapping])] = {
@@ -224,7 +244,8 @@ class NodeTransformer extends CustomDfsTransformer {
  * @param geometry point geometry of the node
  * @param arity number of connected edges
  * @param switch_type classification of the switch
- * @param edges mapping of the switch on the edges
+ * @param edges mapping of the node on the edges, including the node side.
+ *              Null if the sides are unknown, e.g. for unclassified switches and nodes with more than 4 edges.
  */
 case class Node(uuid_node: String, geometry: Geometry, arity: Short, switch_type: SwitchType, edges: Seq[EdgeMapping], tags: Seq[String], properties: Map[String,String], src_id: Option[String])
 
