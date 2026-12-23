@@ -1,0 +1,141 @@
+{
+  "actionId" : "load-gld-ch-edge-fgb",
+  "dataObjectId" : "gld-ch-edge-fgb",
+  "columnLineage" : {
+    "fields" : {
+      "geometry" : {
+        "inputFields" : [ {
+          "namespace" : "sdlb",
+          "name" : "gld-ch-edge",
+          "field" : "geometry",
+          "transformations" : [ {
+            "type" : "DIRECT",
+            "subtype" : "TRANSFORMATION",
+            "description" : "UDF(geometry)",
+            "masking" : false
+          } ]
+        } ]
+      },
+      "node_side_from" : {
+        "inputFields" : [ {
+          "namespace" : "sdlb",
+          "name" : "gld-ch-edge",
+          "field" : "node_side_from",
+          "transformations" : [ {
+            "type" : "DIRECT",
+            "subtype" : "IDENTITY",
+            "masking" : false
+          } ]
+        } ]
+      },
+      "node_side_to" : {
+        "inputFields" : [ {
+          "namespace" : "sdlb",
+          "name" : "gld-ch-edge",
+          "field" : "node_side_to",
+          "transformations" : [ {
+            "type" : "DIRECT",
+            "subtype" : "IDENTITY",
+            "masking" : false
+          } ]
+        } ]
+      },
+      "properties" : {
+        "inputFields" : [ {
+          "namespace" : "sdlb",
+          "name" : "gld-ch-edge",
+          "field" : "properties",
+          "transformations" : [ {
+            "type" : "DIRECT",
+            "subtype" : "IDENTITY",
+            "masking" : false
+          } ]
+        } ]
+      },
+      "src_id_node_from" : {
+        "inputFields" : [ {
+          "namespace" : "sdlb",
+          "name" : "gld-ch-edge",
+          "field" : "src_id_node_from",
+          "transformations" : [ {
+            "type" : "DIRECT",
+            "subtype" : "IDENTITY",
+            "masking" : false
+          } ]
+        } ]
+      },
+      "src_id_node_to" : {
+        "inputFields" : [ {
+          "namespace" : "sdlb",
+          "name" : "gld-ch-edge",
+          "field" : "src_id_node_to",
+          "transformations" : [ {
+            "type" : "DIRECT",
+            "subtype" : "IDENTITY",
+            "masking" : false
+          } ]
+        } ]
+      },
+      "tags" : {
+        "inputFields" : [ {
+          "namespace" : "sdlb",
+          "name" : "gld-ch-edge",
+          "field" : "tags",
+          "transformations" : [ {
+            "type" : "DIRECT",
+            "subtype" : "IDENTITY",
+            "masking" : false
+          } ]
+        } ]
+      },
+      "tracks" : {
+        "inputFields" : [ {
+          "namespace" : "sdlb",
+          "name" : "gld-ch-edge",
+          "field" : "tracks",
+          "transformations" : [ {
+            "type" : "DIRECT",
+            "subtype" : "IDENTITY",
+            "masking" : false
+          } ]
+        } ]
+      },
+      "uuid_edge" : {
+        "inputFields" : [ {
+          "namespace" : "sdlb",
+          "name" : "gld-ch-edge",
+          "field" : "uuid_edge",
+          "transformations" : [ {
+            "type" : "DIRECT",
+            "subtype" : "IDENTITY",
+            "masking" : false
+          } ]
+        } ]
+      },
+      "uuid_node_from" : {
+        "inputFields" : [ {
+          "namespace" : "sdlb",
+          "name" : "gld-ch-edge",
+          "field" : "uuid_node_from",
+          "transformations" : [ {
+            "type" : "DIRECT",
+            "subtype" : "IDENTITY",
+            "masking" : false
+          } ]
+        } ]
+      },
+      "uuid_node_to" : {
+        "inputFields" : [ {
+          "namespace" : "sdlb",
+          "name" : "gld-ch-edge",
+          "field" : "uuid_node_to",
+          "transformations" : [ {
+            "type" : "DIRECT",
+            "subtype" : "IDENTITY",
+            "masking" : false
+          } ]
+        } ]
+      }
+    }
+  }
+}

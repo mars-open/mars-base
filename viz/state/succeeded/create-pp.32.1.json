@@ -1,0 +1,474 @@
+{
+  "appConfig" : {
+    "feedSel" : "tlm3d-ext,tlm3d,pp,ch",
+    "applicationName" : "create-pp",
+    "configuration" : [ "./config", "./envConfig/ci.conf" ],
+    "configurationValueOverwrite" : { },
+    "parallelism" : 2,
+    "statePath" : "viz/state",
+    "streaming" : false
+  },
+  "runId" : 32,
+  "attemptId" : 1,
+  "runStartTime" : "2026-12-23T06:38:57.893Z",
+  "attemptStartTime" : "2026-12-23T06:38:57.893Z",
+  "actionsState" : {
+    "load-gld-ch-edge-fgb" : {
+      "executionId" : {
+        "type" : "SDLExecutionId",
+        "runId" : 32,
+        "attemptId" : 1
+      },
+      "state" : "SUCCEEDED",
+      "startTstmpPrepare" : "2026-12-23T06:39:01.434Z",
+      "endTstmpPrepare" : "2026-12-23T06:39:01.435Z",
+      "startTstmpInit" : "2026-12-23T06:39:13.134Z",
+      "endTstmpInit" : "2026-12-23T06:39:13.144Z",
+      "startTstmp" : "2026-12-23T06:41:22.969Z",
+      "endTstmp" : "2026-12-23T06:41:29.121Z",
+      "duration" : "PT6.152035248S",
+      "results" : [ {
+        "type" : "SparkSubFeed",
+        "dataObjectId" : "gld-ch-edge-fgb",
+        "partitionValues" : [ ],
+        "isDAGStart" : false,
+        "isSkipped" : false,
+        "filters" : [ ],
+        "metrics" : {
+          "nbOfGeometries" : 38801
+        },
+        "executionModeResultOptions" : { }
+      } ],
+      "dataObjectsState" : [ ],
+      "inputIds" : [ "gld-ch-edge" ],
+      "outputIds" : [ "gld-ch-edge-fgb" ]
+    },
+    "load-gld-ch-node-fgb" : {
+      "executionId" : {
+        "type" : "SDLExecutionId",
+        "runId" : 32,
+        "attemptId" : 1
+      },
+      "state" : "SUCCEEDED",
+      "startTstmpPrepare" : "2026-12-23T06:39:01.427Z",
+      "endTstmpPrepare" : "2026-12-23T06:39:01.433Z",
+      "startTstmpInit" : "2026-12-23T06:39:13.120Z",
+      "endTstmpInit" : "2026-12-23T06:39:13.132Z",
+      "startTstmp" : "2026-12-23T06:41:19.284Z",
+      "endTstmp" : "2026-12-23T06:41:26.266Z",
+      "duration" : "PT6.981830162S",
+      "results" : [ {
+        "type" : "SparkSubFeed",
+        "dataObjectId" : "gld-ch-node-fgb",
+        "partitionValues" : [ ],
+        "isDAGStart" : false,
+        "isSkipped" : false,
+        "filters" : [ ],
+        "metrics" : {
+          "nbOfGeometries" : 31285
+        },
+        "executionModeResultOptions" : { }
+      } ],
+      "dataObjectsState" : [ ],
+      "inputIds" : [ "slv-tlm3d-node" ],
+      "outputIds" : [ "gld-ch-node-fgb" ]
+    },
+    "create-slv-tlm3d-edge" : {
+      "executionId" : {
+        "type" : "SDLExecutionId",
+        "runId" : 32,
+        "attemptId" : 1
+      },
+      "state" : "SUCCEEDED",
+      "startTstmpPrepare" : "2026-12-23T06:39:01.344Z",
+      "endTstmpPrepare" : "2026-12-23T06:39:01.366Z",
+      "startTstmpInit" : "2026-12-23T06:39:11.743Z",
+      "endTstmpInit" : "2026-12-23T06:39:12.535Z",
+      "startTstmp" : "2026-12-23T06:39:34.041Z",
+      "endTstmp" : "2026-12-23T06:39:40.142Z",
+      "duration" : "PT6.10066997S",
+      "results" : [ {
+        "type" : "SparkSubFeed",
+        "dataObjectId" : "slv-tlm3d-edge",
+        "partitionValues" : [ ],
+        "isDAGStart" : false,
+        "isSkipped" : false,
+        "filters" : [ ],
+        "metrics" : {
+          "count" : 38801,
+          "num_output_bytes" : 16675692,
+          "num_tasks" : 4,
+          "rows_inserted" : 38801,
+          "num_files" : 4,
+          "records_written" : 38801,
+          "bytes_written" : 16675692
+        },
+        "executionModeResultOptions" : { }
+      } ],
+      "dataObjectsState" : [ ],
+      "inputIds" : [ "slv-tlm3d-track" ],
+      "outputIds" : [ "slv-tlm3d-edge" ]
+    },
+    "create-slv-tlm3d-pp" : {
+      "executionId" : {
+        "type" : "SDLExecutionId",
+        "runId" : 32,
+        "attemptId" : 1
+      },
+      "state" : "SUCCEEDED",
+      "startTstmpPrepare" : "2026-12-23T06:39:01.399Z",
+      "endTstmpPrepare" : "2026-12-23T06:39:01.419Z",
+      "startTstmpInit" : "2026-12-23T06:39:12.900Z",
+      "endTstmpInit" : "2026-12-23T06:39:13.093Z",
+      "startTstmp" : "2026-12-23T06:39:44.369Z",
+      "endTstmp" : "2026-12-23T06:41:22.924Z",
+      "duration" : "PT1M38.555639588S",
+      "results" : [ {
+        "type" : "SparkSubFeed",
+        "dataObjectId" : "slv-tlm3d-pp",
+        "partitionValues" : [ ],
+        "isDAGStart" : false,
+        "isSkipped" : false,
+        "filters" : [ ],
+        "metrics" : {
+          "count" : 49888792,
+          "num_output_bytes" : 1276162768,
+          "num_tasks" : 100,
+          "count#mainInput" : 31285,
+          "rows_inserted" : 49888792,
+          "num_files" : 100,
+          "count#slv-tlm3d-edge" : 38801,
+          "count#slv-tlm3d-node" : 31285,
+          "records_written" : 49888792,
+          "bytes_written" : 1276162768
+        },
+        "executionModeResultOptions" : { }
+      } ],
+      "dataObjectsState" : [ ],
+      "inputIds" : [ "slv-tlm3d-edge", "slv-tlm3d-node" ],
+      "outputIds" : [ "slv-tlm3d-pp" ]
+    },
+    "create-slv-tlm3d-node" : {
+      "executionId" : {
+        "type" : "SDLExecutionId",
+        "runId" : 32,
+        "attemptId" : 1
+      },
+      "state" : "SUCCEEDED",
+      "startTstmpPrepare" : "2026-12-23T06:39:01.367Z",
+      "endTstmpPrepare" : "2026-12-23T06:39:01.384Z",
+      "startTstmpInit" : "2026-12-23T06:39:12.537Z",
+      "endTstmpInit" : "2026-12-23T06:39:12.788Z",
+      "startTstmp" : "2026-12-23T06:39:40.155Z",
+      "endTstmp" : "2026-12-23T06:39:44.357Z",
+      "duration" : "PT4.20232023S",
+      "results" : [ {
+        "type" : "SparkSubFeed",
+        "dataObjectId" : "slv-tlm3d-node",
+        "partitionValues" : [ ],
+        "isDAGStart" : false,
+        "isSkipped" : false,
+        "filters" : [ ],
+        "metrics" : {
+          "count" : 31285,
+          "num_output_bytes" : 5170310,
+          "num_tasks" : 4,
+          "count#mainInput" : 38801,
+          "rows_inserted" : 31285,
+          "num_files" : 4,
+          "count#slv-tlm3d-edge" : 38801,
+          "records_written" : 31285,
+          "bytes_written" : 5170310
+        },
+        "executionModeResultOptions" : { }
+      } ],
+      "dataObjectsState" : [ ],
+      "inputIds" : [ "slv-tlm3d-edge" ],
+      "outputIds" : [ "slv-tlm3d-node" ]
+    },
+    "load-slv-tlm3d-track" : {
+      "executionId" : {
+        "type" : "SDLExecutionId",
+        "runId" : 32,
+        "attemptId" : 1
+      },
+      "state" : "SUCCEEDED",
+      "startTstmpPrepare" : "2026-12-23T06:39:01.327Z",
+      "endTstmpPrepare" : "2026-12-23T06:39:01.344Z",
+      "startTstmpInit" : "2026-12-23T06:39:07.663Z",
+      "endTstmpInit" : "2026-12-23T06:39:11.741Z",
+      "startTstmp" : "2026-12-23T06:39:14.689Z",
+      "endTstmp" : "2026-12-23T06:39:34.029Z",
+      "duration" : "PT19.340359006S",
+      "results" : [ {
+        "type" : "SparkSubFeed",
+        "dataObjectId" : "slv-tlm3d-track",
+        "partitionValues" : [ ],
+        "isDAGStart" : false,
+        "isSkipped" : false,
+        "filters" : [ ],
+        "metrics" : {
+          "count" : 54825,
+          "num_output_bytes" : 12747797,
+          "num_tasks" : 4,
+          "count#mainInput" : 54825,
+          "rows_inserted" : 54825,
+          "num_files" : 2,
+          "records_written" : 54825,
+          "count#ext-tlm3d-track" : 54825,
+          "bytes_written" : 12747797
+        },
+        "executionModeResultOptions" : { }
+      } ],
+      "dataObjectsState" : [ ],
+      "inputIds" : [ "ext-tlm3d-track" ],
+      "outputIds" : [ "slv-tlm3d-track" ]
+    },
+    "load-gld-ch-pp-pmtiles" : {
+      "executionId" : {
+        "type" : "SDLExecutionId",
+        "runId" : 32,
+        "attemptId" : 1
+      },
+      "state" : "SUCCEEDED",
+      "startTstmpPrepare" : "2026-12-23T06:39:01.478Z",
+      "endTstmpPrepare" : "2026-12-23T06:39:01.494Z",
+      "startTstmpInit" : "2026-12-23T06:39:14.635Z",
+      "endTstmpInit" : "2026-12-23T06:39:14.684Z",
+      "startTstmp" : "2026-12-23T06:45:34.906Z",
+      "endTstmp" : "2026-12-23T06:51:35.976Z",
+      "duration" : "PT6M1.07007803S",
+      "results" : [ {
+        "type" : "SparkSubFeed",
+        "dataObjectId" : "gld-ch-pp-pmtiles",
+        "partitionValues" : [ ],
+        "isDAGStart" : false,
+        "isSkipped" : false,
+        "filters" : [ ],
+        "metrics" : {
+          "nbOfTiles" : 182489
+        },
+        "executionModeResultOptions" : { }
+      } ],
+      "dataObjectsState" : [ ],
+      "inputIds" : [ "slv-pp", "slv-ch-pp-mapping-tlm3d", "slv-tlm3d-pp" ],
+      "outputIds" : [ "gld-ch-pp-pmtiles" ]
+    },
+    "create-slv-ch-pp" : {
+      "executionId" : {
+        "type" : "SDLExecutionId",
+        "runId" : 32,
+        "attemptId" : 1
+      },
+      "state" : "SUCCEEDED",
+      "startTstmpPrepare" : "2026-12-23T06:39:01.435Z",
+      "endTstmpPrepare" : "2026-12-23T06:39:01.458Z",
+      "startTstmpInit" : "2026-12-23T06:39:13.146Z",
+      "endTstmpInit" : "2026-12-23T06:39:14.531Z",
+      "startTstmp" : "2026-12-23T06:41:26.284Z",
+      "endTstmp" : "2026-12-23T06:45:34.880Z",
+      "duration" : "PT4M8.595997173S",
+      "results" : [ {
+        "type" : "SparkSubFeed",
+        "dataObjectId" : "slv-pp",
+        "partitionValues" : [ ],
+        "isDAGStart" : false,
+        "isSkipped" : false,
+        "filters" : [ ],
+        "metrics" : {
+          "count" : 49234019,
+          "num_output_bytes" : 2508790689,
+          "num_tasks" : 200,
+          "rows_inserted" : 49234019,
+          "num_files" : 200,
+          "records_written" : 49234019,
+          "bytes_written" : 2508790689
+        },
+        "executionModeResultOptions" : { }
+      }, {
+        "type" : "SparkSubFeed",
+        "dataObjectId" : "slv-ch-pp-mapping-tlm3d",
+        "partitionValues" : [ ],
+        "isDAGStart" : false,
+        "isSkipped" : false,
+        "filters" : [ ],
+        "metrics" : {
+          "count" : 49888792,
+          "num_output_bytes" : 728683040,
+          "num_tasks" : 200,
+          "rows_inserted" : 49888792,
+          "num_files" : 200,
+          "records_written" : 49888792,
+          "bytes_written" : 728683040
+        },
+        "executionModeResultOptions" : { }
+      } ],
+      "dataObjectsState" : [ ],
+      "inputIds" : [ "slv-tlm3d-pp", "slv-pp" ],
+      "outputIds" : [ "slv-pp", "slv-ch-pp-mapping-tlm3d" ]
+    },
+    "load-gld-ch-node" : {
+      "executionId" : {
+        "type" : "SDLExecutionId",
+        "runId" : 32,
+        "attemptId" : 1
+      },
+      "state" : "SUCCEEDED",
+      "startTstmpPrepare" : "2026-12-23T06:39:01.420Z",
+      "endTstmpPrepare" : "2026-12-23T06:39:01.426Z",
+      "startTstmpInit" : "2026-12-23T06:39:13.094Z",
+      "endTstmpInit" : "2026-12-23T06:39:13.119Z",
+      "startTstmp" : "2026-12-23T06:39:48.124Z",
+      "endTstmp" : "2026-12-23T06:41:19.251Z",
+      "duration" : "PT1M31.127141872S",
+      "results" : [ {
+        "type" : "SparkSubFeed",
+        "dataObjectId" : "gld-ch-node",
+        "partitionValues" : [ ],
+        "isDAGStart" : false,
+        "isSkipped" : false,
+        "filters" : [ ],
+        "metrics" : {
+          "count" : 31285,
+          "num_tasks" : 4,
+          "count#mainInput" : 31285,
+          "rows_inserted" : 31285,
+          "count#slv-tlm3d-node" : 31285,
+          "records_written" : 31285,
+          "bytes_written" : 6165835
+        },
+        "executionModeResultOptions" : { }
+      } ],
+      "dataObjectsState" : [ ],
+      "inputIds" : [ "slv-tlm3d-node" ],
+      "outputIds" : [ "gld-ch-node" ]
+    },
+    "load-slv-ocp" : {
+      "executionId" : {
+        "type" : "SDLExecutionId",
+        "runId" : 32,
+        "attemptId" : 1
+      },
+      "state" : "SUCCEEDED",
+      "startTstmpPrepare" : "2026-12-23T06:38:58.974Z",
+      "endTstmpPrepare" : "2026-12-23T06:39:01.326Z",
+      "startTstmpInit" : "2026-12-23T06:39:01.502Z",
+      "endTstmpInit" : "2026-12-23T06:39:07.661Z",
+      "startTstmp" : "2026-12-23T06:39:14.691Z",
+      "endTstmp" : "2026-12-23T06:39:33.993Z",
+      "duration" : "PT19.302777123S",
+      "results" : [ {
+        "type" : "SparkSubFeed",
+        "dataObjectId" : "slv-tlm3d-ocp",
+        "partitionValues" : [ ],
+        "isDAGStart" : false,
+        "isSkipped" : false,
+        "filters" : [ ],
+        "metrics" : {
+          "count" : 3156,
+          "num_output_bytes" : 246294,
+          "num_tasks" : 1,
+          "count#ext-tlm3d-ocp" : 3156,
+          "count#mainInput" : 3156,
+          "rows_inserted" : 3156,
+          "num_files" : 1,
+          "records_written" : 3156,
+          "bytes_written" : 246294
+        },
+        "executionModeResultOptions" : { }
+      } ],
+      "dataObjectsState" : [ ],
+      "inputIds" : [ "ext-tlm3d-ocp" ],
+      "outputIds" : [ "slv-tlm3d-ocp" ]
+    },
+    "load-gld-ch-edge" : {
+      "executionId" : {
+        "type" : "SDLExecutionId",
+        "runId" : 32,
+        "attemptId" : 1
+      },
+      "state" : "SUCCEEDED",
+      "startTstmpPrepare" : "2026-12-23T06:39:01.385Z",
+      "endTstmpPrepare" : "2026-12-23T06:39:01.399Z",
+      "startTstmpInit" : "2026-12-23T06:39:12.790Z",
+      "endTstmpInit" : "2026-12-23T06:39:12.898Z",
+      "startTstmp" : "2026-12-23T06:39:44.369Z",
+      "endTstmp" : "2026-12-23T06:39:48.098Z",
+      "duration" : "PT3.728922768S",
+      "results" : [ {
+        "type" : "SparkSubFeed",
+        "dataObjectId" : "gld-ch-edge",
+        "partitionValues" : [ ],
+        "isDAGStart" : false,
+        "isSkipped" : false,
+        "filters" : [ ],
+        "metrics" : {
+          "count" : 38801,
+          "num_tasks" : 4,
+          "count#mainInput" : 31258,
+          "rows_inserted" : 38801,
+          "count#slv-tlm3d-edge" : 38801,
+          "count#slv-tlm3d-node" : 31258,
+          "records_written" : 38801,
+          "bytes_written" : 17878018
+        },
+        "executionModeResultOptions" : { }
+      } ],
+      "dataObjectsState" : [ ],
+      "inputIds" : [ "slv-tlm3d-edge", "slv-tlm3d-node" ],
+      "outputIds" : [ "gld-ch-edge" ]
+    },
+    "load-gld-ch-pp" : {
+      "executionId" : {
+        "type" : "SDLExecutionId",
+        "runId" : 32,
+        "attemptId" : 1
+      },
+      "state" : "SUCCEEDED",
+      "startTstmpPrepare" : "2026-12-23T06:39:01.459Z",
+      "endTstmpPrepare" : "2026-12-23T06:39:01.477Z",
+      "startTstmpInit" : "2026-12-23T06:39:14.533Z",
+      "endTstmpInit" : "2026-12-23T06:39:14.633Z",
+      "startTstmp" : "2026-12-23T06:45:34.905Z",
+      "endTstmp" : "2026-12-23T06:48:39.924Z",
+      "duration" : "PT3M5.018601658S",
+      "results" : [ {
+        "type" : "SparkSubFeed",
+        "dataObjectId" : "gld-ch-pp",
+        "partitionValues" : [ ],
+        "isDAGStart" : false,
+        "isSkipped" : false,
+        "filters" : [ ],
+        "metrics" : {
+          "count" : 49888792,
+          "count#slv-pp" : 49234019,
+          "num_tasks" : 100,
+          "count#mainInput" : 49888792,
+          "rows_inserted" : 49888792,
+          "records_written" : 49888792,
+          "count#slv-tlm3d-pp" : 49888792,
+          "count#slv-ch-pp-mapping-tlm3d" : 49888792,
+          "bytes_written" : 4313768383
+        },
+        "executionModeResultOptions" : { }
+      } ],
+      "dataObjectsState" : [ ],
+      "inputIds" : [ "slv-pp", "slv-ch-pp-mapping-tlm3d", "slv-tlm3d-pp" ],
+      "outputIds" : [ "gld-ch-pp" ]
+    }
+  },
+  "isFinal" : true,
+  "runStateFormatVersion" : 6,
+  "sdlbVersionInfo" : {
+    "version" : "3.0.0",
+    "user" : "runner",
+    "date" : "2026-10-22T11:46:13.421Z",
+    "revision" : "c8531e3939"
+  },
+  "appVersionInfo" : {
+    "version" : "1.0.0-SNAPSHOT",
+    "user" : "runner",
+    "date" : "2026-12-23T06:38:52.908Z",
+    "revision" : "1f6beb83c0"
+  }
+}
