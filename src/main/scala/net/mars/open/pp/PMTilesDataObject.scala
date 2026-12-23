@@ -26,6 +26,7 @@ import io.smartdatalake.config.SdlConfigObject.DataObjectId
 import io.smartdatalake.config.{FromConfigFactory, InstanceRegistry}
 import io.smartdatalake.definitions.SaveModeOptions
 import io.smartdatalake.util.hdfs.{HdfsUtil, PartitionValues, SparkHdfsUtil}
+import net.mars.open.pp.utils.TargetOutput
 import io.smartdatalake.workflow.ActionPipelineContext
 import io.smartdatalake.workflow.action.ActionSubFeedsImpl.MetricsMap
 import io.smartdatalake.workflow.dataobject.spark.CanWriteSparkDataFrame
@@ -34,7 +35,7 @@ import io.tileverse.geom.{Coordinate => TLCoordinate}
 import io.tileverse.tiling.matrix.{DefaultTileMatrixSets, TileMatrix}
 import io.tileverse.vectortile.mvt.{VectorTileBuilder, VectorTileCodec}
 import org.apache.hadoop.conf.Configuration
-import org.apache.hadoop.fs.{FSDataOutputStream, FileSystem, Path, StreamCapabilities}
+import org.apache.hadoop.fs.{FileSystem, Path}
 import org.apache.spark.TaskContext
 import org.apache.spark.sql.functions._
 import org.apache.spark.sql.{DataFrame, Row, SparkSession}
@@ -42,12 +43,12 @@ import org.apache.spark.util.SerializableConfiguration
 import org.locationtech.jts.geom.Geometry
 import org.locationtech.jts.geom.util.AffineTransformation
 
-import java.io.{BufferedInputStream, BufferedOutputStream, DataInputStream, File, OutputStream}
+import java.io.{BufferedInputStream, BufferedOutputStream, DataInputStream, File}
 import java.nio.file.Files
 import java.util.UUID
 import scala.collection.concurrent.TrieMap
 import scala.collection.mutable
-import scala.util.{Try, Using}
+import scala.util.Using
 
 /**
  * Creates a PMTile files containing Vector Tiles for the geometries of the DataFrame.
@@ -170,27 +171,12 @@ case class PMTilesDataObject(
         inputs(order(i)).readFully(data)
         data
       }
-      val localOut = localFile.map(f => use(Files.newOutputStream(f.toPath)))
-      // not managed: closing commits the upload, so it is only closed on success and aborted on failure
-      val hadoopOut = hadoopPath.map(p => SparkHdfsUtil.getHadoopFsFromSpark(p).create(p, true))
-      try {
-        val out = new BufferedOutputStream(PMTilesDataObject.teeOutputStream(localOut.toSeq ++ hadoopOut.toSeq), 1 << 20)
+      TargetOutput.write(localFile, hadoopPath) { out =>
         val zooms = zoomAndFilter.keys.map(_.toInt)
         PMTilesWriter.write(out, tileIds, lengths, tiles, zooms.min, zooms.max, metadata, compressTiles)
-        out.flush()
-        hadoopOut.foreach(_.close())
-      } catch {
-        case e: Throwable =>
-          hadoopOut.foreach(abortOrClose)
-          throw e
       }
     }.get
   }
-
-  /** Abort an upload, so that a partial archive doesn't replace an existing one. Not all filesystems support it, e.g. local ones. */
-  private def abortOrClose(out: FSDataOutputStream): Unit =
-    Try(if (out.hasCapability(StreamCapabilities.ABORTABLE_STREAM)) out.abort() else out.close())
-      .failed.foreach(e => logger.warn(s"($id) Could not abort writing to ${hadoopPath.get}: $e"))
 
   /** Create the metadata, describing the attributes of the features by using the column comments. */
   private def createMetadata(df: DataFrame): String = {
@@ -243,13 +229,6 @@ object PMTilesDataObject extends FromConfigFactory[DataObject] {
       }
       Iterator.single(TilePart(file.toString, tileIds.result(), lengths.result()))
     }
-  }
-
-  /** Stream writing to all given streams. Closing it doesn't close them. */
-  private def teeOutputStream(outputs: Seq[OutputStream]): OutputStream = new OutputStream {
-    override def write(b: Int): Unit = outputs.foreach(_.write(b))
-    override def write(b: Array[Byte], off: Int, len: Int): Unit = outputs.foreach(_.write(b, off, len))
-    override def flush(): Unit = outputs.foreach(_.flush())
   }
 
   /**
