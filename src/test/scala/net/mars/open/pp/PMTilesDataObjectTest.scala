@@ -56,7 +56,7 @@ class PMTilesDataObjectTest extends AnyFunSuite with BeforeAndAfterAll {
   private def write(dir: Path, compressTiles: Boolean = false, tempPath: Option[String] = None): (PMTilesTestReader, Map[String, Any]) = {
     implicit val instanceRegistry: InstanceRegistry = new InstanceRegistry
     val file = dir.resolve("test.pmtiles")
-    val dataObject = PMTilesDataObject(DataObjectId("test"), zooms, file.toString, None, compressTiles = compressTiles, tempCalculationPath = tempPath)
+    val dataObject = PMTilesDataObject(DataObjectId("test"), zooms, Some(file.toString), None, compressTiles = compressTiles, tempCalculationPath = tempPath)
     val metrics = dataObject.writeSparkDataFrame(points, Seq(), isRecursiveInput = false, None)(null) // context is only needed for upload
     (new PMTilesTestReader(Files.readAllBytes(file)), metrics)
   }
@@ -87,6 +87,15 @@ class PMTilesDataObjectTest extends AnyFunSuite with BeforeAndAfterAll {
     val tiles = reader.tiles.map { case (id, data) => (id, PMTilesTestReader.gunzip(data)) }
     assert(countFeatures(tiles) == countFeatures(write(dir)._1.tiles))
     assert(Files.list(tempDir).iterator().asScala.toSeq == Seq(existingFile), "only own temporary files must be deleted")
+  }
+
+  test("Write directly to a Hadoop path without local file") {
+    implicit val instanceRegistry: InstanceRegistry = new InstanceRegistry
+    val dir = Files.createTempDirectory("pmtiles")
+    val file = dir.resolve("direct.pmtiles")
+    val dataObject = PMTilesDataObject(DataObjectId("test"), zooms, path = Some(file.toUri.toString))
+    dataObject.writeSparkDataFrame(points, Seq(), isRecursiveInput = false, None)(null)
+    assert(countFeatures(new PMTilesTestReader(Files.readAllBytes(file)).tiles) == countFeatures(write(Files.createTempDirectory("pmtiles"))._1.tiles))
   }
 
   test("Tile coordinates and attributes are correct") {

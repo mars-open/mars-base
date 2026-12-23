@@ -77,7 +77,7 @@ object PMTilesBenchmark {
     implicit val instanceRegistry: InstanceRegistry = new InstanceRegistry
     val dataObject = PMTilesDataObject(
       DataObjectId("benchmark"), zoomAndFilter = Map("15" -> "zoom <= 1", "18" -> "zoom <= 2", "21" -> "zoom <= 3"),
-      localPath = outputFile, path = None, tempCalculationPath = tempPath
+      localPath = Some(outputFile), tempCalculationPath = tempPath
     )
     val start = System.nanoTime()
     // the context is only needed for the upload, which is disabled
