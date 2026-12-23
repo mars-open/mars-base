@@ -19,6 +19,7 @@
 package net.mars.open.pp
 
 import net.mars.open.pp.utils.SparkUtils.jsonifyComplexDataTypes
+import net.mars.open.pp.utils.TargetOutput
 import com.typesafe.config.Config
 import io.smartdatalake.config.SdlConfigObject.DataObjectId
 import io.smartdatalake.config.{FromConfigFactory, InstanceRegistry}
@@ -28,19 +29,19 @@ import io.smartdatalake.workflow.ActionPipelineContext
 import io.smartdatalake.workflow.action.ActionSubFeedsImpl.MetricsMap
 import io.smartdatalake.workflow.dataobject.spark.CanWriteSparkDataFrame
 import io.smartdatalake.workflow.dataobject.{DataObject, DataObjectMetadata}
-import org.apache.hadoop.fs.{FileSystem, Path}
+import org.apache.hadoop.fs.Path
 import org.apache.spark.sql.types._
 import org.apache.spark.sql.{DataFrame, SparkSession}
-import org.geotools.api.data.SimpleFeatureStore
-import org.geotools.data.DefaultTransaction
-import org.geotools.data.flatgeobuf.FlatGeobufDataStoreFactory
-import org.geotools.feature.DefaultFeatureCollection
+import com.google.flatbuffers.FlatBufferBuilder
+import org.geotools.data.flatgeobuf.{FeatureConversions, HeaderMetaUtil}
 import org.geotools.feature.simple.{SimpleFeatureBuilder, SimpleFeatureTypeBuilder}
 import org.geotools.referencing.crs.DefaultGeographicCRS
+import org.locationtech.jts.geom.Geometry
+import org.wololo.flatgeobuf.PackedRTree.FeatureItem
+import org.wololo.flatgeobuf.{Constants, HeaderMeta, NodeItem, PackedRTree}
 
-import java.io.File
-import java.nio.file.{Files, StandardCopyOption}
-import scala.jdk.CollectionConverters.{CollectionHasAsScala, IteratorHasAsScala, MapHasAsJava}
+import java.io.{ByteArrayOutputStream, File}
+import scala.jdk.CollectionConverters.{CollectionHasAsScala, IteratorHasAsScala, SeqHasAsJava}
 
 /**
  * Creates a FlatGeobuf file containing the geometries of the DataFrame.
@@ -51,20 +52,26 @@ import scala.jdk.CollectionConverters.{CollectionHasAsScala, IteratorHasAsScala,
  *
  * Note that geometries are expected in WGS84 / EPSG:4326 coordinate reference system.
  *
- * Sometimes the resulting file is corrupt when reading in JS. Error is "start offset of Float64Array should be a multiple of 8".
- * When removing uuid Columns it works again...
- * A workaround is to enable ogr2ogr rewrite.
- * Make sure that ogr2ogr binary is resolvable through PATH environment variable.
+ * The file is written like GDAL does: header with envelope, packed Hilbert R-tree spatial index, Hilbert-sorted features.
+ * GeoTools' FlatGeobufDataStore writes neither envelope nor index; without the envelope the header might not be 8-byte aligned,
+ * and JS clients then fail with "start offset of Float64Array should be a multiple of 8" (see flatgeobuf PR #500 for the .NET fix).
+ *
+ * The file is streamed to localPath and/or path at the same time; at least one of them must be set.
+ * A failed write aborts the upload to path, if the filesystem supports it.
+ *
+ * @param localPath local file to write to.
+ * @param path Hadoop path to write to, e.g. on S3.
+ * @param indexNodeSize node size of the packed R-tree spatial index, 0 to write no index.
  */
 case class FlatGeobufDataObject(
                                  id: DataObjectId,
-                                 localPath: String,
+                                 localPath: Option[String] = None,
                                  path: Option[String] = None,
                                  geometryType: String = "LineString",
                                  geometryColName: String = "geometry",
                                  idColName: Option[String] = None,
                                  colsToIgnore: Seq[String] = Seq(),
-                                 ogr2OgrFix: Boolean = false,
+                                 indexNodeSize: Int = 16,
                                  metadata: Option[DataObjectMetadata] = None
                                )(@transient implicit val instanceRegistry: InstanceRegistry)
   extends DataObject with CanWriteSparkDataFrame {
@@ -72,19 +79,13 @@ case class FlatGeobufDataObject(
   val geometryClassName: String = if (geometryType.contains(".")) geometryType else s"org.locationtech.jts.geom.$geometryType"
   val geometryClass: Class[_] = getClass.getClassLoader.loadClass(geometryClassName)
 
-  assert(localPath.endsWith(".fgb"), "Local path needs to end with '.fgb'!")
-  assert(path.forall(p => p.endsWith(".fgb")), "Path needs to end with '.fgb'")
+  require(localPath.isDefined || path.isDefined, s"($id) localPath or path must be set")
+  require(localPath.forall(_.endsWith(".fgb")), s"($id) localPath needs to end with '.fgb'")
+  require(path.forall(_.endsWith(".fgb")), s"($id) path needs to end with '.fgb'")
   val hadoopPath: Option[Path] = path.map(HdfsUtil.prefixHadoopPath(_, None))
-  def filesystem(implicit context: ActionPipelineContext): FileSystem = {
-    if (filesystemHolder == null && hadoopPath.isDefined) {
-      filesystemHolder = HdfsUtil.getHadoopFsWithConf(hadoopPath.get)(context.hadoopConf)
-    }
-    filesystemHolder
-  }
-  @transient private var filesystemHolder: FileSystem = _
 
   val nonFeatureAttributes: Set[String] = Set(geometryColName) ++ idColName.toSet ++ colsToIgnore
-  val featureName: String = localPath.stripSuffix(".fgb").split("[/\\\\]").last
+  val featureName: String = localPath.orElse(path).get.stripSuffix(".fgb").split("[/\\\\]").last
 
   override def writeSparkDataFrame(df: DataFrame, partitionValues: Seq[PartitionValues], isRecursiveInput: Boolean, saveModeOptions: Option[SaveModeOptions])(implicit context: ActionPipelineContext): MetricsMap = {
     implicit val session: SparkSession = df.sparkSession
@@ -121,60 +122,55 @@ case class FlatGeobufDataObject(
     val featureType = sftBuilder.buildFeatureType()
     val featureAttributes = featureType.getTypes.asScala.map(_.getName.toString).toSeq
 
-    // Collect to FeatureCollection
-    val featureCollection = new DefaultFeatureCollection()
-    dfSimplified.toLocalIterator().asScala
-      .zipWithIndex.foreach {
-        case (row, idx) =>
-          val builder = new SimpleFeatureBuilder(featureType)
-          featureAttributes.foreach(a => builder.add(row.getAs[Any](a)))
-          val id = if (idColName.isDefined) row.getAs[Any](idColName.get) else idx
-          val feature = builder.buildFeature(id.toString)
-          featureCollection.add(feature)
-      }
+    // Collect features and serialize each one to a size-prefixed FlatBuffer
+    val headerMeta = HeaderMetaUtil.fromFeatureType(featureType, 0)
+    val fbBuilder = new FlatBufferBuilder(16 * 1024)
+    val features = dfSimplified.toLocalIterator().asScala.zipWithIndex.map { case (row, idx) =>
+      val builder = new SimpleFeatureBuilder(featureType)
+      featureAttributes.foreach(a => builder.add(row.getAs[Any](a)))
+      val id = if (idColName.isDefined) row.getAs[Any](idColName.get) else idx
+      val feature = builder.buildFeature(id.toString)
+      val bytes = new ByteArrayOutputStream()
+      FeatureConversions.serialize(feature, headerMeta, bytes, fbBuilder)
+      fbBuilder.clear()
+      val env = feature.getDefaultGeometry.asInstanceOf[Geometry].getEnvelopeInternal
+      val item = new FeatureItem()
+      item.nodeItem = new NodeItem(env.getMinX, env.getMinY, env.getMaxX, env.getMaxY)
+      item.size = bytes.size()
+      (item, bytes.toByteArray)
+    }.toVector
 
-    // write to local file
-    val localFile = new File(localPath)
-    localFile.delete()
-    assert(!localFile.exists(), s"Could not delete $localFile. Is it still open somewhere?")
-    Files.createDirectories(localFile.toPath.getParent)
-    val localFileURL = localFile.getAbsoluteFile.getCanonicalFile.toURI.toURL
-    logger.info(s"Creating local flatgeobuf file at $localFileURL")
-    val factory = new FlatGeobufDataStoreFactory()
-    val dataStore = factory.createDataStore(Map("url" -> localFileURL).asJava)
-    dataStore.createSchema(featureType)
-    val featureStore = dataStore.getFeatureSource(featureName).asInstanceOf[SimpleFeatureStore]
-    val transaction = new DefaultTransaction(s"$id#${context.executionId.runId}")
-    featureStore.setTransaction(transaction)
-    featureStore.addFeatures(featureCollection)
-    transaction.commit()
-    transaction.close()
-    dataStore.dispose()
-
-    // fix with ogr2ogr workaround if configured
-    if (ogr2OgrFix) {
-      val localFileOrg = new File(localFile.toString.stripSuffix(".fgb") + "-org.fgb")
-      Files.move(localFile.toPath, localFileOrg.toPath, StandardCopyOption.REPLACE_EXISTING)
-      val cmd = Seq("ogr2ogr", "-f", "FlatGeobuf", localFile.toString, localFileOrg.toString, "-skipfailures", "-lco", "SPATIAL_INDEX=YES")
-      import scala.sys.process._
-      if (cmd.! == 0) logger.info("OGR has rewritten FGB-File")
-      else throw new RuntimeException("OGR failed rewriting FGB-File")
+    // Sort features along a Hilbert curve and assign their byte offsets, as GDAL does for the packed R-tree index
+    val bytesByItem = features.toMap // FeatureItem has identity equality
+    val items = new java.util.ArrayList[FeatureItem](features.map(_._1).asJava)
+    val extent = if (features.nonEmpty) PackedRTree.calcExtent(items) else null
+    if (features.nonEmpty) PackedRTree.hilbertSort(items, extent) // sorts in place
+    val sortedItems = items.asScala.toVector
+    sortedItems.foldLeft(0L) { case (offset, item) =>
+      item.offset = offset
+      item.nodeItem.offset = offset
+      offset + item.size
     }
 
-    // copy local file to hadoop if configured
-    if (hadoopPath.isDefined) {
-      logger.info(s"Copying flatgeobuf file to ${hadoopPath.get}")
-      val out = filesystem.create(hadoopPath.get, true)
-      val in = Files.newInputStream(localFile.toPath)
-      try {
-        in.transferTo(out)
-      } finally {
-        in.close()
-        out.close()
-      }
+    // Header with envelope: its double vector makes FlatBuffers pad the header to 8 bytes, so all following feature
+    // coordinates are 8-byte aligned (otherwise JS clients may fail with "start offset of Float64Array should be a multiple of 8").
+    headerMeta.featuresCount = sortedItems.size
+    if (sortedItems.nonEmpty) {
+      headerMeta.envelope = extent.toEnvelope
+      headerMeta.indexNodeSize = indexNodeSize
     }
 
-    Map("nbOfGeometries" -> featureCollection.size())
+    // stream to the local file and/or the Hadoop path
+    val localFile = localPath.map(new File(_).getAbsoluteFile)
+    logger.info(s"($id) Writing flatgeobuf file to ${(localFile.map(_.toString) ++ hadoopPath.map(_.toString)).mkString(" and ")}")
+    TargetOutput.write(localFile, hadoopPath) { out =>
+      out.write(Constants.MAGIC_BYTES)
+      HeaderMeta.write(headerMeta, out, fbBuilder)
+      if (sortedItems.nonEmpty && indexNodeSize > 0) new PackedRTree(sortedItems.asJava, indexNodeSize.toShort).write(out)
+      sortedItems.foreach(item => out.write(bytesByItem(item)))
+    }
+
+    Map("nbOfGeometries" -> sortedItems.size)
   }
 }
 

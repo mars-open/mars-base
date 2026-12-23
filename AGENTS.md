@@ -66,7 +66,7 @@ Transformer options in config (`options = {...}`) map to the `transform(...)` me
 
 Custom DataObjects (used as `type = net.mars.open.pp.<Class>` in config):
 - `PMTilesDataObject` — writes vector tiles; DataFrame needs `geometry` (EPSG:4326), `layer`, optional `id`. Encodes tiles in parallel into temporary files (`tempCalculationPath`, required on a cluster) and merges them with our own archive writer `PMTilesWriter`, streaming the archive directly to `path` (e.g. S3; a failed write aborts the upload) and/or `localPath`. `PMTilesBenchmark` (in `src/test`, started manually) measures performance.
-- `FlatGeobufDataObject` — writes `.fgb` to `localPath` and uploads to `path` (S3).
+- `FlatGeobufDataObject` — writes `.fgb` (with header envelope and packed Hilbert R-tree index, like GDAL), streaming it directly to `path` (e.g. S3; a failed write aborts the upload) and/or `localPath`. Shares the streaming with `PMTilesDataObject` via `utils/TargetOutput`.
 - `de/isr/WfsDataObject` — WFS reader for the disabled ISR source.
 
 ## Visualizer / CI
