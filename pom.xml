@@ -383,9 +383,15 @@
         </dependency>
 
         <dependency>
-            <groupId>io.tileverse.pmtiles</groupId>
-            <artifactId>tileverse-pmtiles</artifactId>
-            <version>1.4.0</version>
+            <groupId>io.tileverse.vectortiles</groupId>
+            <artifactId>tileverse-vectortiles</artifactId>
+            <version>2.1.2</version>
+        </dependency>
+
+        <dependency>
+            <groupId>io.tileverse.tilematrixset</groupId>
+            <artifactId>tileverse-tilematrixset</artifactId>
+            <version>2.1.2</version>
         </dependency>
 
         <dependency>

@@ -20,6 +20,7 @@ package net.mars.open.pp
 
 import net.mars.open.pp.utils.GeometryCalcUtils.convert4326to3857
 import net.mars.open.pp.utils.SparkUtils.jsonifyComplexDataTypes
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.typesafe.config.Config
 import io.smartdatalake.config.SdlConfigObject.DataObjectId
 import io.smartdatalake.config.{FromConfigFactory, InstanceRegistry}
@@ -29,21 +30,24 @@ import io.smartdatalake.workflow.ActionPipelineContext
 import io.smartdatalake.workflow.action.ActionSubFeedsImpl.MetricsMap
 import io.smartdatalake.workflow.dataobject.spark.CanWriteSparkDataFrame
 import io.smartdatalake.workflow.dataobject.{DataObject, DataObjectMetadata}
-import io.tileverse.pmtiles.{CompressionUtil, PMTilesHeader, TileverseAccessor}
-import io.tileverse.tiling.common.{Coordinate => TLCoordinate}
+import io.tileverse.geom.{Coordinate => TLCoordinate}
 import io.tileverse.tiling.matrix.{DefaultTileMatrixSets, TileMatrix}
-import io.tileverse.tiling.pyramid.TileIndex
 import io.tileverse.vectortile.mvt.{VectorTileBuilder, VectorTileCodec}
+import org.apache.hadoop.conf.Configuration
 import org.apache.hadoop.fs.{FileSystem, Path}
+import org.apache.spark.TaskContext
 import org.apache.spark.sql.functions._
 import org.apache.spark.sql.{DataFrame, Row, SparkSession}
+import org.apache.spark.util.SerializableConfiguration
 import org.locationtech.jts.geom.Geometry
 import org.locationtech.jts.geom.util.AffineTransformation
 
-import java.io.File
+import java.io.{BufferedInputStream, BufferedOutputStream, DataInputStream, File}
 import java.nio.file.Files
+import java.util.UUID
+import scala.collection.concurrent.TrieMap
 import scala.collection.mutable
-import scala.jdk.CollectionConverters._
+import scala.util.Using
 
 /**
  * Creates a PMTile files containing Vector Tiles for the geometries of the DataFrame.
@@ -57,7 +61,7 @@ import scala.jdk.CollectionConverters._
  *
  * @param compressTiles if true tiles are compressed using gzip.
  *                      Unfortunately this doesnt seem to work with maplibre online, but it works when accessing a local file (pmtiles.io viewer)*
- * @param tempCalculationPath if set, intermediate tiles are precalculated to this path. This forces parallel creation of tiles, which is the is a main driver for performance.
+ * @param tempCalculationPath path for temporary files with encoded tiles, by default the folder of localPath. Must be accessible by all executors, e.g. it is required on a cluster.
  */
 case class PMTilesDataObject(
                               id: DataObjectId,
@@ -81,130 +85,112 @@ case class PMTilesDataObject(
   }
   @transient private var filesystemHolder: FileSystem = _
 
-  /**
-   * @param geom geometry object using EPSG 4326 coordinates
-   */
-  def getTileZXY(zoom: Int, geom: Geometry): TileId = {
-    val tm = PMTilesDataObject.getPmTileMatrix(zoom)
-    // TileMatrix works best with "web mercator", e.g. EPSG 3857
-    val coord = convert4326to3857(geom).getCoordinate
-    val tile = tm.coordinateToTile(new TLCoordinate(coord.x, coord.y)).get()
-    TileId(tile.z(), tile.x(), tile.y())
-  }
-
   override def writeSparkDataFrame(df: DataFrame, partitionValues: Seq[PartitionValues], isRecursiveInput: Boolean, saveModeOptions: Option[SaveModeOptions])(implicit context: ActionPipelineContext): MetricsMap = {
     implicit val session: SparkSession = df.sparkSession
-    import session.implicits._
 
     assert(df.columns.contains("geometry"))
     assert(df.columns.contains("layer"))
+    assert(session.sparkContext.isLocal || tempCalculationPath.isDefined, s"($id) tempCalculationPath must be set to a path accessible by all executors when running on a cluster")
 
-    val dfSimplified = jsonifyComplexDataTypes(df)
-
-    // Explode zoom levels
-    val dfWithTileZ = zoomAndFilter.view.mapValues(expr).map {
-      case (zoom, filter) =>
-        val udfGetTileZXY = udf(getTileZXY _)
-        dfSimplified
-          .where(filter)
-          .withColumn("tile", udfGetTileZXY(lit(zoom.toInt), $"geometry"))
-    }.reduce(_.unionAll(_))
-
-    // create MVT-Tiles
-    val udfCreateMvtTile = udf(createMvtTile(compressTiles) _).asNondeterministic() // avoid unnecessary re-calculation of tiles (asNondeterministic)
-    val dsTile = dfWithTileZ
-      .groupBy($"tile")
-      .agg(collect_list(struct(df.columns.map(col):_*)).as("features"))
-      .withColumn("data", udfCreateMvtTile($"features", $"tile.z", $"tile.x", $"tile.y"))
-      .select($"tile", $"data")
-      .as[TileData]
-
-    // create local PMTiles file
-    logger.info(s"Creating local pmtiles file at $localPath")
-    val localFile = new File(localPath)
-    localFile.delete()
-    assert(!localFile.exists(), s"Could not delete $localFile. Is it still open somewhere?")
-
-    // calculation of tiles is the performance intensive part.
-    // force parallel calculation of tiles into temp files, as later toLocalIterator call doesn't launch parallel spark tasks
-    val dsTilePrepared = tempCalculationPath.map(new Path(_)).map { path =>
-      val filesystem = SparkHdfsUtil.getHadoopFsFromSpark(path)
-      HdfsUtil.deletePath(path, doWarn = false)(filesystem)
-      logger.info(s"Precalculating tiles to $path to force parallel calculation")
-      dsTile.write.format("parquet").save(path.toString)
-      logger.info(s"Precalculating tiles finished")
-      session.read.parquet(path.toString).as[TileData]
-    }.getOrElse(dsTile)
-
-    // write tiles to local file
-    val i = TileverseAccessor.writeTiles(
-      dsTilePrepared.toLocalIterator().asScala,
-      localPath, zoomAndFilter.keys.map(_.toInt).toSeq,
-      (x: Double) => logger.info(s"Progress: $x"),
-      Map("pps" -> df.schema.filterNot(f => nonFeatureAttributes.contains(f.name))),
-      compressTiles
+    val localFile = new File(localPath).getAbsoluteFile
+    Files.createDirectories(localFile.getParentFile.toPath)
+    val tempPath = new Path(
+      tempCalculationPath.map(new Path(_)).getOrElse(new Path(localFile.getParentFile.toURI)),
+      s".${localFile.getName}-${UUID.randomUUID()}"
     )
+    val tempFilesystem = SparkHdfsUtil.getHadoopFsFromSpark(tempPath)
+
+    // encode tiles in parallel, then merge them into the local file
+    val nbOfTiles = try {
+      val parts = logDuration(s"encoding tiles to $tempPath")(encodeTiles(df, tempPath))
+      logDuration(s"writing local pmtiles file $localPath")(mergeTiles(parts, tempFilesystem, localFile, createMetadata(df)))
+      parts.map(_.tileIds.length).sum
+    } finally tempFilesystem.delete(tempPath, true)
 
     // copy local file to hadoop if configured
-    if (hadoopPath.isDefined) {
-      logger.info(s"Copying pmtiles file to ${hadoopPath.get}")
-      val out = filesystem.create(hadoopPath.get, true)
-      val in = Files.newInputStream(localFile.toPath)
-      try {
-        in.transferTo(out)
-      } finally {
-        in.close()
-        out.close()
+    hadoopPath.foreach { path =>
+      logDuration(s"copying pmtiles file to $path") {
+        Using.resource(filesystem.create(path, true))(Files.copy(localFile.toPath, _))
       }
     }
 
-    Map("nbOfTiles" -> i)
+    Map("nbOfTiles" -> nbOfTiles)
+  }
+
+  private def logDuration[T](description: String)(code: => T): T = {
+    logger.info(s"($id) Start $description")
+    val start = System.nanoTime()
+    val result = code
+    logger.info(f"($id) Finished $description in ${(System.nanoTime() - start) / 1e9}%.1fs")
+    result
+  }
+
+  /**
+   * Encode tiles in parallel. Every Spark task writes a temporary file with the data of its tiles, sorted by tile id.
+   * @return index of the temporary files
+   */
+  private def encodeTiles(df: DataFrame, tempPath: Path)(implicit session: SparkSession): Seq[TilePart] = {
+    import session.implicits._
+
+    // project only once per feature, and read the input only once for all zoom levels
+    val udfProject = udf(convert4326to3857 _).asNondeterministic() // avoid merging expressions, which results in multiple executions
+    val udfTileIds = udf(PMTilesDataObject.getTileIds _)
+    val zooms = array_compact(array(zoomAndFilter.toSeq.map { case (zoom, filter) => when(expr(filter), lit(zoom.toInt)) }: _*))
+    val dfTiled = jsonifyComplexDataTypes(df)
+      .withColumn("_zooms", zooms)
+      .where(size($"_zooms") > 0)
+      .withColumn("geometry", udfProject($"geometry"))
+      .withColumn("_tile", explode(udfTileIds($"geometry", $"_zooms")))
+      .drop("_zooms")
+
+    val encoder = TileEncoder(dfTiled.columns.toSeq, dfTiled.columns.toSeq.diff(nonFeatureAttributes :+ "_tile"), compressTiles)
+    val hadoopConf = session.sparkContext.broadcast(new SerializableConfiguration(session.sessionState.newHadoopConf()))
+    val tempPathStr = tempPath.toString
+    dfTiled
+      // setting the number explicitly avoids that AQE coalesces partitions by size, as encoding is limited by CPU
+      .repartition(session.sessionState.conf.numShufflePartitions, $"_tile.id")
+      .sortWithinPartitions($"_tile.id")
+      .mapPartitions(rows => PMTilesDataObject.writeTilePart(encoder.encode(rows), new Path(tempPathStr), hadoopConf.value.value))
+      .collect().toSeq
+  }
+
+  /** Merge the sorted temporary files into one PMTiles archive. */
+  private def mergeTiles(parts: Seq[TilePart], tempFilesystem: FileSystem, localFile: File, metadata: String): Unit = {
+    val order = PMTilesDataObject.mergeOrder(parts.map(_.tileIds))
+    // the tiles of every part are read sequentially
+    val positions = new Array[Int](parts.size)
+    val tileIds = new Array[Long](order.length)
+    val lengths = new Array[Int](order.length)
+    order.indices.foreach { i =>
+      val part = order(i)
+      tileIds(i) = parts(part).tileIds(positions(part))
+      lengths(i) = parts(part).lengths(positions(part))
+      positions(part) += 1
+    }
+    Using.Manager { use =>
+      val inputs = parts.map(p => use(new DataInputStream(new BufferedInputStream(tempFilesystem.open(new Path(p.file)), 1 << 18))))
+      val tiles = order.indices.iterator.map { i =>
+        val data = new Array[Byte](lengths(i))
+        inputs(order(i)).readFully(data)
+        data
+      }
+      val out = use(new BufferedOutputStream(Files.newOutputStream(localFile.toPath), 1 << 20))
+      val zooms = zoomAndFilter.keys.map(_.toInt)
+      PMTilesWriter.write(out, tileIds, lengths, tiles, zooms.min, zooms.max, metadata, compressTiles)
+    }.get
+  }
+
+  /** Create the metadata, describing the attributes of the features by using the column comments. */
+  private def createMetadata(df: DataFrame): String = {
+    val mapper = new ObjectMapper()
+    val root = mapper.createObjectNode()
+    val fields = root.putArray("vector_layers").addObject().put("id", "pps").putObject("fields")
+    df.schema.filterNot(f => nonFeatureAttributes.contains(f.name))
+      .foreach(f => fields.put(f.name, f.getComment().getOrElse(f.name)))
+    mapper.writeValueAsString(root)
   }
 
   val nonFeatureAttributes: Seq[String] = Seq("geometry", "layer", "id") ++ colsToIgnore
-
-  def createMvtTile(compressTiles: Boolean)(features: Seq[Row], z: Int, x: Long, y: Long): Array[Byte] = {
-    if (logger.isDebugEnabled()) logger.debug(s"creating tile $z/$x/$y with ${features.size} features")
-    val codec = new VectorTileCodec()
-    val builder = new VectorTileBuilder()
-    val tileDef = PMTilesDataObject.getPmTileMatrix(z).tile(x,y).get()
-    val tileBounds = tileDef.extent()
-    val extent = 4096.0
-    val scaleX = extent / (tileBounds.maxX - tileBounds.minX)
-    val scaleY = extent / (tileBounds.maxY - tileBounds.minY)
-    val geometryTransform = new AffineTransformation()
-      .translate(-tileBounds.minX, -tileBounds.minY)
-      .scale(scaleX, scaleY)
-    val flipYTransform = new AffineTransformation()
-      .scale(1, -1)
-      .translate(0, extent)
-
-    features.groupBy(_.getAs[String]("layer")).foreach {
-      case (layerName, rows) =>
-        val layer = builder.layer().name(layerName)
-        val attributes = rows.head.schema.fieldNames
-          .diff(nonFeatureAttributes)
-        val hasId = rows.head.schema.contains("id")
-        rows.foreach {
-          row =>
-            val geometry = row.getAs[Geometry]("geometry")
-            val tileGeometry = flipYTransform.transform(geometryTransform.transform(convert4326to3857(geometry)))
-            val feature = layer.feature()
-              .geometry(tileGeometry)
-            if (hasId) feature.id(row.getAs[Long]("id"))
-            row.getValuesMap[Any](attributes)
-              .foreach {
-                case (k,v) => feature.attribute(k,v)
-              }
-            feature.build()
-        }
-        layer.build()
-    }
-
-    val tile = builder.build()
-    val data = codec.encode(tile)
-    if (compressTiles) TileverseAccessor.compressUsingGzip(data) else data
-  }
 }
 
 object PMTilesDataObject extends FromConfigFactory[DataObject] {
@@ -212,16 +198,121 @@ object PMTilesDataObject extends FromConfigFactory[DataObject] {
     extract[PMTilesDataObject](config)
   }
 
+  /** Tile matrix of a zoom level, used to convert between "web mercator" (EPSG:3857) and tile coordinates. */
   def getPmTileMatrix(zoom: Int): TileMatrix = _pmTileMatrices.getOrElseUpdate(zoom,
     DefaultTileMatrixSets.WORLD_EPSG3857.getTileMatrix(zoom)
   )
-  @transient private lazy val _pmTileMatrices = mutable.Map[Int, TileMatrix]()
+  @transient private lazy val _pmTileMatrices = TrieMap[Int, TileMatrix]() // used by parallel tasks
 
+  /**
+   * Get the tiles containing the first coordinate of the geometry.
+   * @param geom geometry object using EPSG 3857 coordinates
+   */
+  private[pp] def getTileIds(geom: Geometry, zooms: Seq[Int]): Seq[TileId] = {
+    val coord = geom.getCoordinate
+    zooms.map { zoom =>
+      val tile = getPmTileMatrix(zoom).coordinateToTile(new TLCoordinate(coord.x, coord.y)).get()
+      TileId(PMTilesWriter.tileId(zoom, tile.x(), tile.y()), zoom, tile.x(), tile.y())
+    }
+  }
 
+  /** Write tiles into one temporary file. The name is unique per task attempt, so that retried tasks don't interfere. */
+  private def writeTilePart(tiles: Iterator[(Long, Array[Byte])], tempPath: Path, hadoopConf: Configuration): Iterator[TilePart] = {
+    if (tiles.isEmpty) Iterator.empty
+    else {
+      val file = new Path(tempPath, s"part-${TaskContext.getPartitionId()}-${TaskContext.get().taskAttemptId()}.bin")
+      val (tileIds, lengths) = (Array.newBuilder[Long], Array.newBuilder[Int])
+      Using.resource(new BufferedOutputStream(file.getFileSystem(hadoopConf).create(file, true), 1 << 18)) { out =>
+        tiles.foreach { case (tileId, data) =>
+          out.write(data)
+          tileIds += tileId
+          lengths += data.length
+        }
+      }
+      Iterator.single(TilePart(file.toString, tileIds.result(), lengths.result()))
+    }
+  }
+
+  /**
+   * Calculate the order to merge lists of sorted tile ids.
+   * @return index of the list to take the next tile id from
+   */
+  private[pp] def mergeOrder(sortedTileIds: Seq[Array[Long]]): Array[Int] = {
+    val lists = sortedTileIds.toIndexedSeq
+    val positions = new Array[Int](lists.size)
+    val queue = mutable.PriorityQueue.empty[(Long, Int)](Ordering.by[(Long, Int), Long](_._1).reverse)
+    lists.indices.filter(lists(_).nonEmpty).foreach(l => queue.enqueue((lists(l).head, l)))
+    Array.fill(lists.map(_.length).sum) {
+      val (_, l) = queue.dequeue()
+      positions(l) += 1
+      if (positions(l) < lists(l).length) queue.enqueue((lists(l)(positions(l)), l))
+      l
+    }
+  }
 }
 
-case class TileId(z: Int, x: Long, y: Long) {
-  def getIndex: TileIndex = TileIndex.zxy(z, x, y)
-}
+/** Coordinates of a tile, and its id as defined by PMTiles. */
+case class TileId(id: Long, z: Int, x: Long, y: Long)
 
-case class TileData(tile: TileId, data: Array[Byte])
+/** Index of a temporary file with encoded tiles, sorted by tile id. */
+private[pp] case class TilePart(file: String, tileIds: Array[Long], lengths: Array[Int])
+
+/**
+ * Encodes features as Mapbox Vector Tiles (MVT).
+ * @param columns all columns of the rows to encode, including geometry (EPSG:3857), layer and _tile
+ * @param attributes columns to add as attributes to the features
+ */
+private[pp] case class TileEncoder(columns: Seq[String], attributes: Seq[String], compressTiles: Boolean) {
+
+  private val extent = 4096.0
+  private val geometryIdx = columns.indexOf("geometry")
+  private val layerIdx = columns.indexOf("layer")
+  private val tileIdx = columns.indexOf("_tile")
+  private val idIdx = Some(columns.indexOf("id")).filter(_ >= 0)
+  private val attributeIdxs = attributes.map(a => (a, columns.indexOf(a))).toArray
+
+  /**
+   * Encode tiles, keeping only the features of one tile in memory.
+   * @param rows features sorted by tile id
+   * @return tile id and encoded tile
+   */
+  def encode(rows: Iterator[Row]): Iterator[(Long, Array[Byte])] = {
+    val features = rows.buffered
+    new Iterator[(Long, Array[Byte])] {
+      override def hasNext: Boolean = features.hasNext
+      override def next(): (Long, Array[Byte]) = {
+        val tile = features.head.getStruct(tileIdx)
+        val tileId = tile.getLong(0)
+        val tileFeatures = mutable.ArrayBuffer[Row]()
+        while (features.hasNext && features.head.getStruct(tileIdx).getLong(0) == tileId) tileFeatures += features.next()
+        (tileId, encodeTile(tileFeatures.toSeq, tile.getInt(1), tile.getLong(2), tile.getLong(3)))
+      }
+    }
+  }
+
+  private def encodeTile(features: Seq[Row], z: Int, x: Long, y: Long): Array[Byte] = {
+    val builder = new VectorTileBuilder()
+    val tileBounds = PMTilesDataObject.getPmTileMatrix(z).tile(x, y).get().extent()
+    val scaleX = extent / (tileBounds.maxX - tileBounds.minX)
+    val scaleY = extent / (tileBounds.maxY - tileBounds.minY)
+    // move to tile origin, scale to tile extent and flip y-axis
+    val toTileCoordinates = new AffineTransformation()
+      .translate(-tileBounds.minX, -tileBounds.minY)
+      .scale(scaleX, -scaleY)
+      .translate(0, extent)
+
+    features.groupBy(_.getString(layerIdx)).foreach { case (layerName, layerFeatures) =>
+      val layer = builder.layer().name(layerName)
+      layerFeatures.foreach { row =>
+        val feature = layer.feature().geometry(toTileCoordinates.transform(row.getAs[Geometry](geometryIdx)))
+        idIdx.foreach(i => feature.id(row.getLong(i)))
+        attributeIdxs.foreach { case (name, i) => feature.attribute(name, row.get(i)) }
+        feature.build()
+      }
+      layer.build()
+    }
+
+    val data = new VectorTileCodec().encode(builder.build())
+    if (compressTiles) PMTilesWriter.gzip(data) else data
+  }
+}
