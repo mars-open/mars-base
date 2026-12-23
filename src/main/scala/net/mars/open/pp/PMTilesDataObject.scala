@@ -34,7 +34,7 @@ import io.tileverse.geom.{Coordinate => TLCoordinate}
 import io.tileverse.tiling.matrix.{DefaultTileMatrixSets, TileMatrix}
 import io.tileverse.vectortile.mvt.{VectorTileBuilder, VectorTileCodec}
 import org.apache.hadoop.conf.Configuration
-import org.apache.hadoop.fs.{FileSystem, Path}
+import org.apache.hadoop.fs.{FSDataOutputStream, FileSystem, Path, StreamCapabilities}
 import org.apache.spark.TaskContext
 import org.apache.spark.sql.functions._
 import org.apache.spark.sql.{DataFrame, Row, SparkSession}
@@ -42,12 +42,12 @@ import org.apache.spark.util.SerializableConfiguration
 import org.locationtech.jts.geom.Geometry
 import org.locationtech.jts.geom.util.AffineTransformation
 
-import java.io.{BufferedInputStream, BufferedOutputStream, DataInputStream, File}
+import java.io.{BufferedInputStream, BufferedOutputStream, DataInputStream, File, OutputStream}
 import java.nio.file.Files
 import java.util.UUID
 import scala.collection.concurrent.TrieMap
 import scala.collection.mutable
-import scala.util.Using
+import scala.util.{Try, Using}
 
 /**
  * Creates a PMTile files containing Vector Tiles for the geometries of the DataFrame.
@@ -61,13 +61,17 @@ import scala.util.Using
  *
  * @param compressTiles if true tiles are compressed using gzip.
  *                      Unfortunately this doesnt seem to work with maplibre online, but it works when accessing a local file (pmtiles.io viewer)*
- * @param tempCalculationPath path for temporary files with encoded tiles, by default the folder of localPath. Must be accessible by all executors, e.g. it is required on a cluster.
+ * @param localPath local file to write the archive to.
+ * @param path Hadoop path (e.g. s3a://...) to write the archive to directly, without a local copy.
+ *             At least one of localPath and path must be set; if both are set, the archive is written to both at the same time.
+ * @param tempCalculationPath path for temporary files with encoded tiles, by default the folder of localPath or the local temp directory.
+ *                            Must be accessible by all executors, e.g. it is required on a cluster.
  */
 case class PMTilesDataObject(
                               id: DataObjectId,
                               zoomAndFilter: Map[String, String],
-                              localPath: String,
-                              path: Option[String],
+                              localPath: Option[String] = None,
+                              path: Option[String] = None,
                               colsToIgnore: Seq[String] = Seq(),
                               compressTiles: Boolean = false,
                               tempCalculationPath: Option[String] = None,
@@ -75,15 +79,9 @@ case class PMTilesDataObject(
                             )(@transient implicit val instanceRegistry: InstanceRegistry)
   extends DataObject with CanWriteSparkDataFrame {
 
-  val hadoopPath: Option[Path] = path.map(HdfsUtil.prefixHadoopPath(_, None))
+  require(localPath.isDefined || path.isDefined, s"($id) localPath or path must be set")
 
-  def filesystem(implicit context: ActionPipelineContext): FileSystem = {
-    if (filesystemHolder == null && hadoopPath.isDefined) {
-      filesystemHolder = HdfsUtil.getHadoopFsWithConf(hadoopPath.get)(context.hadoopConf)
-    }
-    filesystemHolder
-  }
-  @transient private var filesystemHolder: FileSystem = _
+  val hadoopPath: Option[Path] = path.map(HdfsUtil.prefixHadoopPath(_, None))
 
   override def writeSparkDataFrame(df: DataFrame, partitionValues: Seq[PartitionValues], isRecursiveInput: Boolean, saveModeOptions: Option[SaveModeOptions])(implicit context: ActionPipelineContext): MetricsMap = {
     implicit val session: SparkSession = df.sparkSession
@@ -92,27 +90,23 @@ case class PMTilesDataObject(
     assert(df.columns.contains("layer"))
     assert(session.sparkContext.isLocal || tempCalculationPath.isDefined, s"($id) tempCalculationPath must be set to a path accessible by all executors when running on a cluster")
 
-    val localFile = new File(localPath).getAbsoluteFile
-    Files.createDirectories(localFile.getParentFile.toPath)
+    val localFile = localPath.map(new File(_).getAbsoluteFile)
+    localFile.foreach(f => Files.createDirectories(f.getParentFile.toPath))
+    val fileName = localFile.map(_.getName).orElse(hadoopPath.map(_.getName)).get
     val tempPath = new Path(
-      tempCalculationPath.map(new Path(_)).getOrElse(new Path(localFile.getParentFile.toURI)),
-      s".${localFile.getName}-${UUID.randomUUID()}"
+      tempCalculationPath.map(new Path(_))
+        .getOrElse(new Path(localFile.map(_.getParentFile).getOrElse(new File(System.getProperty("java.io.tmpdir"))).toURI)),
+      s".$fileName-${UUID.randomUUID()}"
     )
     val tempFilesystem = SparkHdfsUtil.getHadoopFsFromSpark(tempPath)
+    val targets = (localFile.map(_.toString) ++ hadoopPath.map(_.toString)).mkString(" and ")
 
-    // encode tiles in parallel, then merge them into the local file
+    // encode tiles in parallel, then merge them directly into the target files
     val nbOfTiles = try {
       val parts = logDuration(s"encoding tiles to $tempPath")(encodeTiles(df, tempPath))
-      logDuration(s"writing local pmtiles file $localPath")(mergeTiles(parts, tempFilesystem, localFile, createMetadata(df)))
+      logDuration(s"writing pmtiles file to $targets")(mergeTiles(parts, tempFilesystem, localFile, createMetadata(df)))
       parts.map(_.tileIds.length).sum
     } finally tempFilesystem.delete(tempPath, true)
-
-    // copy local file to hadoop if configured
-    hadoopPath.foreach { path =>
-      logDuration(s"copying pmtiles file to $path") {
-        Using.resource(filesystem.create(path, true))(Files.copy(localFile.toPath, _))
-      }
-    }
 
     Map("nbOfTiles" -> nbOfTiles)
   }
@@ -154,8 +148,10 @@ case class PMTilesDataObject(
       .collect().toSeq
   }
 
-  /** Merge the sorted temporary files into one PMTiles archive. */
-  private def mergeTiles(parts: Seq[TilePart], tempFilesystem: FileSystem, localFile: File, metadata: String): Unit = {
+  /** Merge the sorted temporary files into one PMTiles archive, streaming it to the local file and/or the Hadoop path. */
+  private def mergeTiles(parts: Seq[TilePart], tempFilesystem: FileSystem, localFile: Option[File], metadata: String)(implicit
+      session: SparkSession
+  ): Unit = {
     val order = PMTilesDataObject.mergeOrder(parts.map(_.tileIds))
     // the tiles of every part are read sequentially
     val positions = new Array[Int](parts.size)
@@ -174,11 +170,27 @@ case class PMTilesDataObject(
         inputs(order(i)).readFully(data)
         data
       }
-      val out = use(new BufferedOutputStream(Files.newOutputStream(localFile.toPath), 1 << 20))
-      val zooms = zoomAndFilter.keys.map(_.toInt)
-      PMTilesWriter.write(out, tileIds, lengths, tiles, zooms.min, zooms.max, metadata, compressTiles)
+      val localOut = localFile.map(f => use(Files.newOutputStream(f.toPath)))
+      // not managed: closing commits the upload, so it is only closed on success and aborted on failure
+      val hadoopOut = hadoopPath.map(p => SparkHdfsUtil.getHadoopFsFromSpark(p).create(p, true))
+      try {
+        val out = new BufferedOutputStream(PMTilesDataObject.teeOutputStream(localOut.toSeq ++ hadoopOut.toSeq), 1 << 20)
+        val zooms = zoomAndFilter.keys.map(_.toInt)
+        PMTilesWriter.write(out, tileIds, lengths, tiles, zooms.min, zooms.max, metadata, compressTiles)
+        out.flush()
+        hadoopOut.foreach(_.close())
+      } catch {
+        case e: Throwable =>
+          hadoopOut.foreach(abortOrClose)
+          throw e
+      }
     }.get
   }
+
+  /** Abort an upload, so that a partial archive doesn't replace an existing one. Not all filesystems support it, e.g. local ones. */
+  private def abortOrClose(out: FSDataOutputStream): Unit =
+    Try(if (out.hasCapability(StreamCapabilities.ABORTABLE_STREAM)) out.abort() else out.close())
+      .failed.foreach(e => logger.warn(s"($id) Could not abort writing to ${hadoopPath.get}: $e"))
 
   /** Create the metadata, describing the attributes of the features by using the column comments. */
   private def createMetadata(df: DataFrame): String = {
@@ -231,6 +243,13 @@ object PMTilesDataObject extends FromConfigFactory[DataObject] {
       }
       Iterator.single(TilePart(file.toString, tileIds.result(), lengths.result()))
     }
+  }
+
+  /** Stream writing to all given streams. Closing it doesn't close them. */
+  private def teeOutputStream(outputs: Seq[OutputStream]): OutputStream = new OutputStream {
+    override def write(b: Int): Unit = outputs.foreach(_.write(b))
+    override def write(b: Array[Byte], off: Int, len: Int): Unit = outputs.foreach(_.write(b, off, len))
+    override def flush(): Unit = outputs.foreach(_.flush())
   }
 
   /**
