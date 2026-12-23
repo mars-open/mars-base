@@ -65,7 +65,7 @@ Generic per-source flow (each step a `CustomDataFrameAction` with a `ScalaClassS
 Transformer options in config (`options = {...}`) map to the `transform(...)` method parameters by name; `renamedInputIds`/`renamedOutputIds` map DataObject IDs to the parameter names the transformer expects (e.g. `edge`, `node`, `pp-existing`, `pp-new`).
 
 Custom DataObjects (used as `type = net.mars.open.pp.<Class>` in config):
-- `PMTilesDataObject` — writes vector tiles; DataFrame needs `geometry` (EPSG:4326), `layer`, optional `id`. Uses `io/tileverse/pmtiles/TileverseAccessor.scala` to reach package-private tileverse APIs (same trick as `org/apache/spark/sql/custom/MarsSparkAccessor.scala` for Spark internals).
+- `PMTilesDataObject` — writes vector tiles; DataFrame needs `geometry` (EPSG:4326), `layer`, optional `id`. Encodes tiles in parallel into temporary files (`tempCalculationPath`, required on a cluster) and merges them with our own archive writer `PMTilesWriter`. `PMTilesBenchmark` (in `src/test`, started manually) measures performance.
 - `FlatGeobufDataObject` — writes `.fgb` to `localPath` and uploads to `path` (S3).
 - `de/isr/WfsDataObject` — WFS reader for the disabled ISR source.
 
